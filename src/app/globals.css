@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f6f8f7;
+  --panel: #ffffff;
+  --panel-2: #eef2f0;
+  --border: #d9e1dd;
+  --text: #0d1512;
+  --muted: #55645d;
+  --accent: #0f9d58;
+  --accent-ink: #ffffff;
+  --profit: #0f8a4c;
+  --loss: #d0342c;
+  --warn: #b26a00;
+}
+.dark {
+  --bg: #050706;
+  --panel: #0c110f;
+  --panel-2: #131a17;
+  --border: #1f2a25;
+  --text: #e8efeb;
+  --muted: #8a9a92;
+  --accent: #22e07a;
+  --accent-ink: #03140a;
+  --profit: #22e07a;
+  --loss: #ff5a52;
+  --warn: #ffb547;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-line: var(--border);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-profit: var(--profit);
+  --color-loss: var(--loss);
+  --color-warn: var(--warn);
+}
+
+html, body { background: var(--bg); color: var(--text); }
+body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+input, select, textarea { color-scheme: light; }
+.dark input, .dark select, .dark textarea { color-scheme: dark; }
+
+.field {
+  width: 100%;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.9rem;
+  min-height: 2.5rem;
+}
+.field:focus { border-color: var(--accent); outline: none; }
+
+@media print {
+  .no-print { display: none !important; }
+  html, body { background: #fff !important; color: #000 !important; }
+}
