@@ -69,6 +69,7 @@ All reads and writes go through one interface (`src/lib/repo/types.ts`), with
    (blueprint versions) and `upsert_trade` (server-only). `0002_grants.sql`
    gives the API roles access to those tables. Some projects don't grant it
    automatically, and without it every request fails with "permission denied".
+   To confirm, run `supabase/verify.sql` in the SQL Editor: every row should show `true`.
 3. **Set the environment variables** from Project Settings → API, in `.env.local`
    for development and in Vercel for production (see `.env.example`):
    - `NEXT_PUBLIC_SUPABASE_URL`
