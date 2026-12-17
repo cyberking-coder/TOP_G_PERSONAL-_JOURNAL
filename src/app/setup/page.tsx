@@ -7,7 +7,7 @@ import { Button, Card, Field, Segmented } from "@/components/ui";
 import type { AccountType } from "@/lib/types";
 
 export default function SetupPage() {
-  const { account, createAccount } = useApp();
+  const { account, createAccount, mode } = useApp();
   const router = useRouter();
   const [name, setName] = useState("Main account");
   const [balance, setBalance] = useState("10000");
@@ -61,7 +61,7 @@ export default function SetupPage() {
           <Button variant="primary" type="submit" disabled={busy}>
             Create account
           </Button>
-          <p className="text-center text-[11px] text-muted">Your journal is stored privately in this browser. Use Data &amp; settings to back it up.</p>
+          <p className="text-center text-[11px] text-muted">{mode === "supabase" ? "Your journal is saved to your private cloud account." : "Your journal is stored privately in this browser. Use Data & settings to back it up."}</p>
         </form>
       </Card>
     </div>

@@ -16,18 +16,36 @@ const NAV = [
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { ready, account, ackedToday, settings, setTheme, current } = useApp();
+  const { ready, account, ackedToday, settings, setTheme, current, user, mode, loadError, refresh, signOut } = useApp();
   const path = usePathname();
   const router = useRouter();
   const [gateDismissed, setGateDismissed] = useState(false);
   const onSetup = path === "/setup";
+  const onLogin = path === "/login";
   const onPrint = path.startsWith("/trades/print");
+  const signedOut = mode === "supabase" && !user;
 
   useEffect(() => {
-    if (ready && !account && !onSetup) router.replace("/setup");
-  }, [ready, account, onSetup, router]);
+    if (!ready || loadError) return;
+    if (signedOut && !onLogin) router.replace("/login");
+    else if (!signedOut && !account && !onSetup) router.replace("/setup");
+  }, [ready, loadError, signedOut, account, onSetup, onLogin, router]);
 
-  if (!ready || (!account && !onSetup)) {
+  if (onLogin && ready) return <>{children}</>;
+  if (ready && loadError) {
+    return (
+      <div className="grid min-h-screen place-items-center p-4 text-center text-sm">
+        <div className="flex max-w-md flex-col gap-3">
+          <p className="text-loss">Couldn&apos;t load your journal: {loadError}</p>
+          <div className="flex justify-center gap-2">
+            <button className="underline" onClick={() => refresh()}>Try again</button>
+            {mode === "supabase" && <button className="underline" onClick={() => signOut()}>Sign out</button>}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (!ready || signedOut || (!account && !onSetup)) {
     return <div className="grid min-h-screen place-items-center text-sm text-muted">Loading TOPG Journal…</div>;
   }
   if (onSetup || onPrint) return <>{children}</>;
@@ -63,6 +81,11 @@ export function Shell({ children }: { children: ReactNode }) {
           <div>
             {account?.name} · {current?.strategyName} v{current?.version}
           </div>
+          {mode === "supabase" && (
+            <div className="truncate" title={user ?? ""}>
+              {user} · <button className="underline hover:text-ink" onClick={() => signOut()}>Sign out</button>
+            </div>
+          )}
           <div className="flex gap-2">
             <button className="underline hover:text-ink" onClick={() => setTheme(settings?.theme === "dark" ? "light" : "dark")}>
               {settings?.theme === "dark" ? "Light mode" : "Dark mode"}

@@ -10,13 +10,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "clsx": "^2.1.1",
     "decimal.js": "^10.6.0",
     "idb": "^8.0.4",
     "next": "^15.5.31",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "recharts": "^3.11.3"
+    "recharts": "^3.11.3",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
@@ -25,6 +27,7 @@
     "@types/react-dom": "^19.3.0",
     "fake-indexeddb": "^6.2.9",
     "postcss": "^8.5.35",
+    "supabase": "^2.122.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

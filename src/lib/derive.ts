@@ -87,3 +87,14 @@ export function withRiskPct(t: Trade, balance: number): number | undefined {
   if (!r || balance <= 0) return undefined;
   return r.div(balance).mul(100).toDecimalPlaces(2).toNumber();
 }
+
+/**
+ * The save-time step shared by local mode and the server route: assign the
+ * sequence number, recalculate every derived field and stamp the update time.
+ */
+export function finalizeTrade(input: Trade, v: StrategyVersion, others: Trade[], shots: ShotPresence, balance: number, seq: number): Trade {
+  const { trade } = deriveTrade({ ...input, seq, versionId: v.id }, v, others, shots);
+  trade.riskPct = withRiskPct(trade, balance);
+  trade.updatedAt = new Date().toISOString();
+  return trade;
+}

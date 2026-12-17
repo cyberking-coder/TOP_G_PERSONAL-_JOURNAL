@@ -10,6 +10,7 @@ This is the MVP from the product requirements document (Draft v1.0, 17 Dec 2026)
 
 ```bash
 npm install
+cp .env.example .env.local   # optional: fill in for cloud mode, see below
 npm run dev        # http://localhost:3000
 npm test           # unit tests for the rules engine, grading, P&L and analytics
 npm run build && npm start
@@ -36,21 +37,74 @@ Node 20 or later.
 | CSV export of every field; single-trade PDF (print page) | `src/lib/csv.ts`, `/trades/print` |
 | Dark theme by default, light toggle, installable PWA, 375 px layout | `src/app/globals.css`, `public/manifest.webmanifest` |
 
-## Storage: local first, Supabase ready
+## Storage: cloud (Supabase) or this browser
 
-There are no Supabase credentials yet, so the app stores everything in the
-browser's IndexedDB: the account, blueprint versions, trades and screenshots. All
-reads and writes go through `src/lib/db.ts`, and the domain types in
-`src/lib/types.ts` mirror the Postgres schema, so moving to Supabase means
-re-implementing that one module.
+The app runs in one of two modes, picked at build time:
 
-- `supabase/migrations/0001_init.sql` holds the 16-table schema from the PRD, with
-  row-level security on every table and a private `screenshots` bucket.
-- **Back up regularly:** Data & settings → *Download full backup* saves a JSON
-  file with screenshots included, and *Restore backup* loads it on any device. Clearing
-  browser data deletes the journal.
-- Sign-in (email or Google) arrives with the Supabase move. In local mode the
-  journal belongs to whoever uses the browser.
+| | Cloud mode | Local mode |
+| --- | --- | --- |
+| When | All three Supabase env vars are set | They're empty |
+| Sign-in | Email and password, or Google | None |
+| Data | Supabase Postgres + private Storage bucket, on every device | This browser's IndexedDB only |
+| Calculated fields | Recalculated on the server (`/api/trades`); users can't write trades directly | Recalculated in the browser |
+
+All reads and writes go through one interface (`src/lib/repo/types.ts`), with
+`repo/supabase.ts` and `repo/local.ts` as the two implementations.
+
+### Connect Supabase
+
+1. **Create a project** at supabase.com.
+2. **Create the schema.** Either paste `supabase/migrations/0001_init.sql` into
+   the dashboard's SQL Editor and run it, or use the CLI:
+   ```bash
+   npx supabase link --project-ref <your-project-ref>
+   ```
+   ```bash
+   npx supabase db push
+   ```
+   This creates the 16 tables, row-level security on every one, the
+   `screenshots` Storage bucket (private, 10 MB, images only) and three functions:
+   `bootstrap_account` (first-time setup), `create_strategy_version`
+   (blueprint versions) and `upsert_trade` (server-only).
+3. **Set the environment variables** from Project Settings → API, in `.env.local`
+   for development and in Vercel for production (see `.env.example`):
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: the anon/publishable key
+   - `SUPABASE_SERVICE_ROLE_KEY`: the service-role/secret key. **Server only.**
+     Never add `NEXT_PUBLIC_` to it and never commit it.
+4. **Configure Auth** (Authentication → URL Configuration): set the Site URL to
+   your deployed address, such as `https://topg-journal.vercel.app`, and add
+   `http://localhost:3000` to the Redirect URLs for development.
+5. **Optional, Google sign-in:** Authentication → Providers → Google. Enter an
+   OAuth client ID and secret from Google Cloud Console; the authorised redirect
+   URI is `https://<project-ref>.supabase.co/auth/v1/callback`. Without this,
+   the "Continue with Google" button shows an error and email sign-in still works.
+6. **Redeploy.** The first sign-up creates the account and the TOPG v1.0
+   blueprint. If you used local mode before, open Data & settings in the
+   same browser and use **Copy to cloud**, or import a backup file.
+
+### Run Supabase locally (optional, needs Docker)
+
+```bash
+npx supabase start
+```
+
+It prints a local API URL and keys; put them in `.env.local`, then run
+`npm run dev`. Use `npx supabase db reset` to re-apply the migration.
+
+### Security model
+
+- Every table has row-level security limited to the owner's rows.
+- Trades and their child rows (components, rule checks, partials, tags,
+  screenshots) are read-only to signed-in users. Only `/api/trades`, which
+  checks the user's token and account ownership, can write them, and it
+  recalculates grade, R, P&L, risk, completeness and compliance on every save.
+- A blueprint version can't be edited after it's created; editing makes a new one.
+- Screenshots live under `<user id>/<trade id>/` in the private bucket and are
+  read with the user's own session. Deleting a trade deletes its files.
+- **Delete my account** (Data & settings) removes every file, every row and the sign-in.
+- In local mode, the journal belongs to whoever uses the browser. Back it up
+  from Data & settings.
 
 ## Decisions the PRD left open
 

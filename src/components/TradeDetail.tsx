@@ -4,7 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Screenshot, StrategyVersion, Trade } from "@/lib/types";
-import * as db from "@/lib/db";
+import { repo } from "@/lib/db";
 import { useApp } from "@/lib/store";
 import { tradeCode } from "@/lib/factory";
 import { fmtMoney, fmtR } from "@/lib/calc";
@@ -48,7 +48,7 @@ export function TradeDetail({ trade: t, version: v, onClose, onDeleted, printMod
   const { account, refresh } = useApp();
   const [shots, setShots] = useState<Screenshot[]>([]);
   useEffect(() => {
-    db.listScreenshots(t.id).then(setShots);
+    repo.listScreenshots(t.id).then(setShots);
   }, [t.id, t.updatedAt]);
 
   const entry = utcIsoToIst(t.entryAtUtc);
@@ -80,7 +80,7 @@ export function TradeDetail({ trade: t, version: v, onClose, onDeleted, printMod
             <Link href={`/trades/print?id=${t.id}`} target="_blank"><Button size="sm">PDF</Button></Link>
             <Button size="sm" variant="danger" onClick={async () => {
               if (!confirm(`Delete ${tradeCode(t.seq)} and its screenshots? This can't be undone.`)) return;
-              await db.deleteTrade(t.id);
+              await repo.deleteTrade(t.id);
               await refresh();
               onDeleted?.();
             }}>Delete</Button>

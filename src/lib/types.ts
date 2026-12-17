@@ -207,6 +207,9 @@ export interface Screenshot {
   image: Blob;
   thumb: Blob;
   sort: number;
+  /** Set once the image is stored in Supabase Storage (cloud mode only). */
+  storagePath?: string;
+  thumbPath?: string;
 }
 
 export interface DailyAck {

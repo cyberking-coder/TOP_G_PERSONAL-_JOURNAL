@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import * as db from "@/lib/db";
+import { repo } from "@/lib/db";
 import { TradeForm } from "@/components/TradeForm";
 import type { DraftShot } from "@/components/Screenshots";
 import type { Trade } from "@/lib/types";
@@ -14,7 +14,7 @@ function EditTrade() {
   const [data, setData] = useState<{ trade?: Trade; shots: DraftShot[] }>();
 
   useEffect(() => {
-    Promise.all([db.getTrade(id), db.listScreenshots(id)]).then(([trade, shots]) => setData({ trade, shots }));
+    Promise.all([repo.getTrade(id), repo.listScreenshots(id)]).then(([trade, shots]) => setData({ trade, shots }));
   }, [id]);
 
   if (!data) return null;

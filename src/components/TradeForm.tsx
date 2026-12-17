@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Direction, EntryType, ExitReason, Grade, HtfBias, Rule, RuleResult, StrategyVersion, Trade } from "@/lib/types";
 import { useApp } from "@/lib/store";
-import * as db from "@/lib/db";
+import { repo } from "@/lib/db";
 import { deriveTrade, withRiskPct } from "@/lib/derive";
 import { gradeSetup, requiredComponentIds } from "@/lib/grading";
 import { dayOfWeek, deriveSession, durationMinutes, exitIsoFrom, formatDuration, istToUtcIso, utcIsoToIst, OFF_SESSION } from "@/lib/time";
@@ -113,7 +113,7 @@ export interface TradeFormProps {
 }
 
 export function TradeForm({ initial, initialShots, isNew, onSaved, onCancel }: TradeFormProps) {
-  const { versions, trades, account, settings, updateSettings, refresh } = useApp();
+  const { versions, trades, account, settings, refresh } = useApp();
   const version = versions.get(initial.versionId) as StrategyVersion;
   const [t, setT] = useState<Trade>(initial);
   const ist = utcIsoToIst(initial.entryAtUtc);
@@ -159,17 +159,7 @@ export function TradeForm({ initial, initialShots, isNew, onSaved, onCancel }: T
       return setError("Add a one-line reason for each rule you marked Broken.");
     setSaving(true);
     try {
-      const fresh = (await db.listTrades()).filter((x) => x.id !== t.id);
-      let seq = t.seq;
-      if (isNew) {
-        seq = settings!.nextSeq;
-        await updateSettings({ nextSeq: seq + 1 });
-      }
-      const { trade } = deriveTrade({ ...t, seq }, version, fresh, presence);
-      trade.riskPct = withRiskPct(trade, account?.startingBalance ?? 0);
-      trade.updatedAt = new Date().toISOString();
-      await db.putTrade(trade);
-      await db.replaceScreenshots(trade.id, shots.map((s, i) => ({ ...s, tradeId: trade.id, sort: i })));
+      const trade = await repo.saveTrade(t, shots, isNew);
       await refresh();
       onSaved(trade.id);
     } catch (e) {

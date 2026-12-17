@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/lib/store";
-import * as db from "@/lib/db";
+import { repo } from "@/lib/db";
 import type { Badge, Grade, Trade } from "@/lib/types";
 import { tradeCode } from "@/lib/factory";
 import { fmtR, dec } from "@/lib/calc";
@@ -38,7 +38,7 @@ function JournalInner() {
   const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => {
-    db.listBeforeThumbs().then(setThumbs);
+    repo.listBeforeThumbs().then(setThumbs);
   }, [trades]);
 
   const v = current!;
