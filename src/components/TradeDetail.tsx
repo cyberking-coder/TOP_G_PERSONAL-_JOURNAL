@@ -9,16 +9,17 @@ import { useApp } from "@/lib/store";
 import { tradeCode } from "@/lib/factory";
 import { fmtMoney, fmtR } from "@/lib/calc";
 import { gradeSetup } from "@/lib/grading";
-import { dayOfWeek, durationMinutes, formatDuration, utcIsoToIst } from "@/lib/time";
+import { durationMinutes, formatDuration, utcIsoToIst } from "@/lib/time";
 import { BeforeAfterViewer } from "./Screenshots";
-import { Button, ComplianceBadge, GradeChip, Pnl, ProgressBar, useBlobUrl } from "./ui";
+import { Award, BarChart3, BookOpen, FileDown, Pencil, PencilLine, Scale, Target, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
+import { Button, Coin, ComplianceBadge, Tag, useBlobUrl } from "./ui";
 
 const EXIT: Record<string, string> = { tp: "TP hit", sl: "SL hit", be: "Breakeven", manual: "Manual close", partial: "Partial then SL/TP" };
 const ENTRY: Record<string, string> = { executed: "Executed", missed: "Missed setup", "rule-break": "Rule-break" };
 
 function Row({ k, v }: { k: string; v: ReactNode }) {
   return (
-    <div className="flex justify-between gap-3 border-b border-line/60 py-1.5 text-sm last:border-0">
+    <div className="flex justify-between gap-3 border-b border-line py-2 text-sm last:border-0">
       <span className="text-muted">{k}</span>
       <span className="text-right">{v ?? "—"}</span>
     </div>
@@ -27,8 +28,8 @@ function Row({ k, v }: { k: string; v: ReactNode }) {
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-line bg-panel p-4 print:break-inside-avoid">
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{title}</h3>
+    <section className="surface p-5 print:break-inside-avoid">
+      <h3 className="label mb-3 !text-ink/85">{title}</h3>
       {children}
     </section>
   );
@@ -45,7 +46,7 @@ function Extra({ s }: { s: Screenshot }) {
 }
 
 export function TradeDetail({ trade: t, version: v, onClose, onDeleted, printMode }: { trade: Trade; version: StrategyVersion; onClose?: () => void; onDeleted?: () => void; printMode?: boolean }) {
-  const { account, refresh } = useApp();
+  const { account, refresh, trades } = useApp();
   const [shots, setShots] = useState<Screenshot[]>([]);
   useEffect(() => {
     repo.listScreenshots(t.id).then(setShots);
@@ -61,60 +62,176 @@ export function TradeDetail({ trade: t, version: v, onClose, onDeleted, printMod
   const extras = shots.filter((s) => s.slot === "extra");
   const checks = new Map(t.ruleChecks.map((c) => [c.ruleId, c]));
 
+  const pnl = Number(t.pnl ?? 0);
+  const held = durationMinutes(t.entryAtUtc, t.exitAtUtc);
+  const move = t.entryPrice && t.exitPrice ? ((Number(t.exitPrice) - Number(t.entryPrice)) / Number(t.entryPrice)) * 100 * (t.direction === "long" ? 1 : -1) : undefined;
+  const qty = t.lots ? Number((Number(t.lots) * Number(t.positions ?? 1)).toFixed(2)) : undefined;
+  const fmtP = (x?: string) => (x ? Number(x).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "—");
+  const when = new Date(t.entryAtUtc).toLocaleString("en-US", { timeZone: "Asia/Kolkata", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: true });
+  const journaled = [t.preAnalysis, t.postReview, t.lessons].filter((x) => x?.trim()).length;
+
+  // Quality score out of 100: rules 40, setup grade 30, journal 20, rating 10.
+  const gradePts = { "A+": 30, A: 24, B: 15, C: 5 }[t.setupGrade ?? "C"] ?? 0;
+  const parts = [
+    { k: "Rules", v: Math.round(t.compliancePct * 0.4), max: 40 },
+    { k: "Setup", v: t.setupGrade ? gradePts : 0, max: 30 },
+    { k: "Journal", v: Math.round(t.completenessPct * 0.2), max: 20 },
+    { k: "Rating", v: t.rating ?? 0, max: 10 },
+  ];
+  const score = parts.reduce((x, p) => x + p.v, 0);
+  const scoreTone = score >= 80 ? "accent" : score >= 60 ? "accent" : score >= 40 ? "warn" : "loss";
+
+  const peers = trades.filter((x) => x.id !== t.id && x.entryType !== "missed" && x.status === "closed" && x.pnl !== undefined && (pnl >= 0 ? Number(x.pnl) > 0 : Number(x.pnl) < 0));
+  const peerAvg = peers.length ? peers.reduce((a, x) => a + Number(x.pnl), 0) / peers.length : undefined;
+  const holds = trades.map((x) => durationMinutes(x.entryAtUtc, x.exitAtUtc)).filter((x): x is number => x !== undefined);
+  const avgHold = holds.length ? holds.reduce((a, b) => a + b, 0) / holds.length : undefined;
+  const pctVs = (a?: number, b?: number) => (a === undefined || b === undefined || b === 0 ? undefined : ((a - b) / Math.abs(b)) * 100);
+  const vsPnl = pctVs(pnl, peerAvg), vsHold = pctVs(held, avgHold);
+
   return (
-    <div className="flex flex-col gap-3 p-4 sm:p-5">
-      <header className="flex flex-wrap items-start gap-3">
-        <div className="mr-auto">
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold">{tradeCode(t.seq)}</h2>
-            <span className={clsx("rounded px-1.5 text-xs font-semibold uppercase", t.direction === "long" ? "bg-profit/15 text-profit" : "bg-loss/15 text-loss")}>{t.direction}</span>
-            <span className="text-xs text-muted">{ENTRY[t.entryType]}{!missed && ` · ${t.status}`}</span>
+    <div className="flex flex-col gap-4 p-3 sm:p-5">
+      {/* Header */}
+      <header className="surface flex flex-wrap items-center gap-4 p-5">
+        <span className="grid h-16 w-16 place-items-center rounded-2xl border border-line bg-panel-2"><Coin size={38} /></span>
+        <div className="mr-auto min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-2xl font-bold tracking-tight">{t.instrument}</h2>
+            {missed ? <Tag>Missed</Tag> : t.status === "open" ? <Tag tone="accent">Open</Tag> : pnl > 0 ? <Tag tone="accent">Winner</Tag> : pnl < 0 ? <Tag tone="loss">Loser</Tag> : <Tag>Breakeven</Tag>}
+            <Tag tone={scoreTone}><Award />Score {score}</Tag>
+            <ComplianceBadge badge={t.badge} pct={t.compliancePct} />
           </div>
-          <p className="text-sm text-muted">
-            {dayOfWeek(t.date)} {t.date} · {entry.time} IST · {t.session}{t.sessionOverridden && " (overridden)"} · {t.instrument} · {v.strategyName} v{v.version}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+            <span className={clsx("inline-flex items-center gap-1 font-semibold capitalize", t.direction === "long" ? "text-accent" : "text-loss")}>{t.direction === "long" ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}{t.direction}</span>
+            <span>•</span><span>{when}</span>
+            {held !== undefined && <><span>•</span><span>Held {formatDuration(held)}</span></>}
+            <span>•</span><span>{tradeCode(t.seq)} · {t.session}{t.sessionOverridden && " (overridden)"}</span>
+          </div>
         </div>
-        {!printMode && (
-          <div className="no-print flex gap-1.5">
-            <Link href={`/trades/edit?id=${t.id}`}><Button size="sm" variant="primary">Edit</Button></Link>
-            <Link href={`/trades/print?id=${t.id}`} target="_blank"><Button size="sm">PDF</Button></Link>
-            <Button size="sm" variant="danger" onClick={async () => {
-              if (!confirm(`Delete ${tradeCode(t.seq)} and its screenshots? This can't be undone.`)) return;
-              await repo.deleteTrade(t.id);
-              await refresh();
-              onDeleted?.();
-            }}>Delete</Button>
-            {onClose && <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close">✕</Button>}
-          </div>
-        )}
+        <div className={clsx("rounded-2xl border px-6 py-3 text-right", missed ? "border-line bg-panel-2" : pnl < 0 ? "border-loss/40 bg-loss/10" : "border-accent/40 bg-accent/10")}>
+          <div className="label !text-[10px]">{missed ? "Hypothetical" : "Net P&L"}</div>
+          <div className={clsx("text-3xl font-bold tabular-nums", missed ? "text-ink" : pnl < 0 ? "text-loss" : pnl > 0 ? "text-profit" : "text-ink")}>{missed ? fmtR(t.hypotheticalR) : fmtMoney(t.pnl, account?.currency)}</div>
+          {!missed && t.rRealized !== undefined && <div className="text-xs text-muted">{fmtR(t.rRealized)}{t.points ? ` · ${t.points} pts` : ""}</div>}
+        </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <div className="rounded-xl border border-line bg-panel p-3">
-          <div className="text-[11px] text-muted">{missed ? "Hypothetical" : "P&L"}</div>
-          {missed ? <div className="text-lg font-bold">{fmtR(t.hypotheticalR)}</div> : <Pnl value={t.pnl} currency={account?.currency} className="text-lg" />}
-          {!missed && <div className="text-[11px] text-muted">{fmtR(t.rRealized)}{t.points ? ` · ${t.points} pts` : ""}</div>}
-        </div>
-        <div className="rounded-xl border border-line bg-panel p-3">
-          <div className="text-[11px] text-muted">Compliance</div>
-          <div className="mt-1"><ComplianceBadge badge={t.badge} pct={t.compliancePct} /></div>
-        </div>
-        <div className="rounded-xl border border-line bg-panel p-3">
-          <div className="text-[11px] text-muted">Setup grade</div>
-          <div className="mt-1 flex items-center gap-2"><GradeChip grade={t.setupGrade} />{t.gradeOverridden && <span className="text-[10px] text-warn">override</span>}</div>
-        </div>
-        <div className="rounded-xl border border-line bg-panel p-3">
-          <div className="text-[11px] text-muted">Journal {t.completenessPct}% complete</div>
-          <div className="mt-2"><ProgressBar pct={t.completenessPct} label="Completeness" /></div>
-        </div>
+      <div className="surface grid grid-cols-2 divide-x divide-y divide-line overflow-hidden sm:grid-cols-5 sm:divide-y-0">
+        {[
+          ["Entry price", fmtP(t.entryPrice)],
+          ["Exit price", fmtP(missed ? t.hypotheticalExit : t.exitPrice)],
+          ["Quantity", qty ?? "—"],
+          ["Price move", move !== undefined ? <span className={move < 0 ? "text-loss" : "text-profit"}>{move >= 0 ? "+" : ""}{move.toFixed(2)}%</span> : "—"],
+          ["Duration", formatDuration(held)],
+        ].map(([k, v]) => (
+          <div key={k as string} className="p-4 sm:p-5">
+            <div className="label !text-[10px]">{k}</div>
+            <div className="mt-1 text-xl font-bold tabular-nums">{v}</div>
+          </div>
+        ))}
       </div>
 
-      <Block title="Before and after">
-        <BeforeAfterViewer before={before} after={after} />
-        {extras.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{extras.map((s) => <Extra key={s.id} s={s} />)}</div>}
-      </Block>
+      {!printMode && (
+        <div className="no-print flex flex-wrap justify-end gap-2">
+          <Link href={`/trades/edit?id=${t.id}`}><Button size="sm" variant="primary"><Pencil />Edit</Button></Link>
+          <Link href={`/trades/print?id=${t.id}`} target="_blank"><Button size="sm"><FileDown />PDF</Button></Link>
+          <Button size="sm" variant="danger" onClick={async () => {
+            if (!confirm(`Delete ${tradeCode(t.seq)} and its screenshots? This can't be undone.`)) return;
+            await repo.deleteTrade(t.id);
+            await refresh();
+            onDeleted?.();
+          }}><Trash2 />Delete</Button>
+          {onClose && <Button size="sm" onClick={onClose} aria-label="Close"><X />Close</Button>}
+        </div>
+      )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <section className="surface overflow-hidden print:break-inside-avoid">
+        <div className="flex items-center gap-2 border-b border-line px-5 py-4">
+          <BarChart3 className="h-4 w-4 text-accent" /><span className="font-semibold">Chart Review</span><span className="text-sm text-muted">Before &amp; after screenshots</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4">
+          <div className="flex items-center gap-2.5"><Coin size={26} /><span className="text-lg font-bold">{t.instrument}</span><Tag tone={t.direction === "long" ? "accent" : "loss"} dot className="rounded-full uppercase">{t.direction}</Tag></div>
+          <div><div className="label !text-[10px]">Entry</div><div className="font-semibold tabular-nums">{fmtP(t.entryPrice)}</div></div>
+          <div><div className="label !text-[10px]">Exit</div><div className="font-semibold tabular-nums">{fmtP(missed ? t.hypotheticalExit : t.exitPrice)}</div></div>
+          <div><div className="label !text-[10px]">P&amp;L</div><div className={clsx("font-semibold tabular-nums", pnl < 0 ? "text-loss" : pnl > 0 ? "text-profit" : "")}>{missed ? fmtR(t.hypotheticalR) : fmtMoney(t.pnl)}</div></div>
+        </div>
+        <div className="border-t border-dashed border-line p-4 sm:p-5">
+          <BeforeAfterViewer before={before} after={after} />
+          {extras.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{extras.map((s) => <Extra key={s.id} s={s} />)}</div>}
+        </div>
+        <div className="px-5 pb-4"><span className="inline-flex items-center gap-1.5 rounded-lg bg-panel-2 px-2.5 py-1 text-xs text-muted"><PencilLine className="h-3.5 w-3.5" />{ENTRY[t.entryType]} · {v.strategyName} v{v.version}</span></div>
+      </section>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <section className="surface overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <span className="flex items-center gap-2 font-semibold"><BookOpen className="h-4 w-4 text-accent" />Journal Entry</span>
+            <Tag tone={journaled === 3 ? "accent" : journaled ? "warn" : "warn"} className="rounded-full">{journaled === 3 ? "Journaled" : journaled ? `${journaled}/3 written` : "Not Journaled"}</Tag>
+          </div>
+          <div className="p-5">
+            {journaled === 0 ? (
+              <div className="py-4 text-center">
+                <p className="mb-4 text-sm text-muted">No journal entry for this trade</p>
+                {!printMode && <Link href={`/trades/edit?id=${t.id}#sec-f`}><Button variant="primary" className="w-full">Add Journal Entry</Button></Link>}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3 text-sm">
+                {t.preAnalysis && <div><div className="label mb-1">Pre-trade analysis</div><p className="whitespace-pre-line">{t.preAnalysis}</p></div>}
+                {t.postReview && <div><div className="label mb-1">Post-trade review</div><p className="whitespace-pre-line">{t.postReview}</p></div>}
+                {t.lessons && <div><div className="label mb-1">Lessons learned</div><p className="whitespace-pre-line">{t.lessons}</p></div>}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="surface overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-line px-5 py-4 font-semibold"><Target className="h-4 w-4 text-accent" />Trade Quality</div>
+          <div className="p-5">
+            <div className="flex items-center gap-6">
+              <div className={clsx("grid h-24 w-24 shrink-0 place-items-center rounded-full border-[3px] text-3xl font-bold", score >= 60 ? "border-accent" : score >= 40 ? "border-warn" : "border-loss")}>{score}</div>
+              <div className="flex flex-1 flex-col gap-2.5">
+                {parts.map((p) => (
+                  <div key={p.k} className="grid grid-cols-[64px_1fr_44px] items-center gap-3 text-sm">
+                    <span className="text-muted">{p.k}</span>
+                    <span className="h-1.5 overflow-hidden rounded-full bg-panel-3"><i className="block h-full rounded-full bg-accent" style={{ width: `${(p.v / p.max) * 100}%` }} /></span>
+                    <span className="text-right tabular-nums">{p.v}/{p.max}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="mt-5 border-t border-line pt-4 text-xs">
+              <div className="mb-2 font-semibold text-muted">How is this calculated?</div>
+              <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+                <strong>Rules (40)</strong><span className="text-right text-muted">Rule compliance % × 0.4</span>
+                <strong>Setup (30)</strong><span className="text-right text-muted">A+ 30 | A 24 | B 15 | C 5</span>
+                <strong>Journal (20)</strong><span className="text-right text-muted">Journal completeness % × 0.2</span>
+                <strong>Rating (10)</strong><span className="text-right text-muted">Your self-rating (1–10)</span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <Tag tone="accent">80+ Excellent</Tag><Tag tone="accent">60+ Good</Tag><Tag tone="warn">40+ Average</Tag><Tag tone="loss">&lt;40 Needs Work</Tag>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {!missed && t.status === "closed" && (
+        <section className="surface overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-line px-5 py-4 font-semibold"><Scale className="h-4 w-4 text-accent" />vs Your Average</div>
+          <div className="grid gap-3 p-4 sm:grid-cols-2">
+            <div className="rounded-2xl bg-panel-2 p-4">
+              <div className="label !text-[10px]">vs avg {pnl >= 0 ? "winner" : "loser"}</div>
+              <div className="mt-1 text-xl font-bold tabular-nums">{peerAvg !== undefined ? fmtMoney(peerAvg) : "—"}</div>
+              <div className={clsx("text-sm font-semibold", vsPnl === undefined ? "text-muted" : vsPnl >= 0 ? "text-profit" : "text-loss")}>{vsPnl === undefined ? "Not enough trades" : `${vsPnl >= 0 ? "+" : ""}${vsPnl.toFixed(0)}%`}</div>
+            </div>
+            <div className="rounded-2xl bg-panel-2 p-4">
+              <div className="label !text-[10px]">Hold duration</div>
+              <div className="mt-1 text-xl font-bold tabular-nums">{formatDuration(held)}</div>
+              <div className={clsx("text-sm font-semibold", vsHold === undefined ? "text-muted" : vsHold >= 0 ? "text-profit" : "text-loss")}>{vsHold === undefined ? "—" : `${vsHold >= 0 ? "+" : ""}${vsHold.toFixed(0)}% vs avg ${formatDuration(avgHold)}`}</div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2">
         <Block title="TOPG setup">
           <Row k="Entry model" v={model?.name} />
           <Row k="HTF bias" v={<span className="capitalize">{t.htfBias}</span>} />
@@ -180,10 +297,7 @@ export function TradeDetail({ trade: t, version: v, onClose, onDeleted, printMod
         </ol>
       </Block>
 
-      <Block title="Review and psychology">
-        {t.preAnalysis && <><h4 className="text-xs font-semibold text-muted">Pre-trade analysis</h4><p className="mb-2 whitespace-pre-line text-sm">{t.preAnalysis}</p></>}
-        {t.postReview && <><h4 className="text-xs font-semibold text-muted">Post-trade review</h4><p className="mb-2 whitespace-pre-line text-sm">{t.postReview}</p></>}
-        {t.lessons && <><h4 className="text-xs font-semibold text-muted">Lessons learned</h4><p className="mb-2 whitespace-pre-line text-sm">{t.lessons}</p></>}
+      <Block title="Psychology">
         <Row k="Emotions before / during / after" v={[t.emotionsBefore, t.emotionsDuring, t.emotionsAfter].map((e) => e.join(", ") || "—").join(" / ")} />
         <Row k="Mistakes" v={t.mistakes.join(", ") || undefined} />
         <Row k="Execution rating" v={t.rating !== undefined ? `${t.rating}/10` : undefined} />

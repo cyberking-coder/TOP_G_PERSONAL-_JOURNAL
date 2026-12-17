@@ -49,13 +49,13 @@ export default function LoginPage() {
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-4">
       <div className="text-center">
-        <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-xl bg-accent text-lg font-black text-accent-ink">TG</div>
-        <h1 className="text-2xl font-bold">TOPG <span className="text-accent">Journal</span></h1>
+        <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#2f80ff] to-[#0b4fd6] text-lg font-extrabold text-white shadow-[0_10px_30px_-8px_#0b6bff]">TG</div>
+        <h1 className="text-3xl font-bold tracking-tight">TOPG<span className="text-accent">Journal</span></h1>
         <p className="mt-2 text-sm text-muted">Sign in to your journal.</p>
       </div>
       <Card>
         <div className="flex flex-col gap-4">
-          <Button type="button" onClick={google}>Continue with Google</Button>
+          <Button type="button" onClick={google}><svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.2 14.6 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z"/></svg>Continue with Google</Button>
           <div className="flex items-center gap-2 text-xs text-muted"><span className="h-px flex-1 bg-line" />or with email<span className="h-px flex-1 bg-line" /></div>
           <Segmented label="Sign in or create account" value={tab} onChange={setTab} options={[{ value: "signin", label: "Sign in" }, { value: "signup", label: "Create account" }]} />
           <form className="flex flex-col gap-3" onSubmit={submit}>

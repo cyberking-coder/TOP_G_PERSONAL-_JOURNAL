@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useApp } from "@/lib/store";
+import { ShieldCheck } from "lucide-react";
 import { Button, Modal } from "./ui";
 import { todayIst, dayOfWeek } from "@/lib/time";
 import clsx from "clsx";
@@ -14,7 +15,7 @@ export function RulesGate({ open, onDone }: { open: boolean; onDone: () => void 
   if (!current) return null;
   const date = todayIst();
   return (
-    <Modal open={open} onClose={onDone} title="Read before you trade today" dismissable={false}>
+    <Modal open={open} onClose={onDone} title="Read before you trade today" dismissable={false} icon={<ShieldCheck className="h-5 w-5" />}>
       <p className="mb-3 text-xs text-muted">
         {dayOfWeek(date)}, {date} (IST) · {current.strategyName} v{current.version}
       </p>

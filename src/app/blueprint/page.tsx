@@ -86,7 +86,7 @@ function BlueprintInner() {
   return (
     <div className="flex flex-col gap-4">
       <div className="sticky top-[53px] z-10 -mx-3 flex flex-wrap items-center gap-2 border-b border-line bg-bg/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 md:top-0">
-        <h1 className="mr-auto text-xl font-bold">TOPG blueprint <span className="text-sm font-normal text-muted">v{current.version} · effective {current.effectiveFrom}</span></h1>
+        <h1 className="mr-auto text-3xl font-bold tracking-tight">TOPG blueprint <span className="text-sm font-normal text-muted">v{current.version} · effective {current.effectiveFrom}</span></h1>
         {dirty && <Button variant="ghost" onClick={() => setDraft(current)}>Discard changes</Button>}
         <Button variant="primary" disabled={!dirty} onClick={save}>Save as v{bump(history[0]?.version ?? current.version)}</Button>
       </div>

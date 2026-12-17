@@ -45,7 +45,7 @@ export default function PlanPage() {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <h1 className="text-xl font-bold">Plan a trade</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Plan a trade</h1>
       <div className={clsx("rounded-xl border-2 p-4 text-center", go ? "border-profit bg-profit/10" : "border-loss bg-loss/10")} role="status">
         <div className={clsx("text-4xl font-black tracking-widest", go ? "text-profit" : "text-loss")}>{go ? "GO" : "NO-GO"}</div>
         {!go && (

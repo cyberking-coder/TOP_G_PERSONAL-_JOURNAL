@@ -11,7 +11,8 @@ import { dayOfWeek, deriveSession, durationMinutes, exitIsoFrom, formatDuration,
 import { fmtMoney, fmtR } from "@/lib/calc";
 import { EMOTION_TAGS, MISTAKE_TAGS } from "@/lib/seed";
 import { tradeCode } from "@/lib/factory";
-import { Button, Card, Chips, ComplianceBadge, Field, GradeChip, Modal, ProgressBar, Segmented } from "./ui";
+import { Activity, BookOpen, CircleCheck, ClipboardList, Crosshair, Image as ImageIcon, Lightbulb, NotebookPen, Smile, Star, Tag as TagIcon, TrendingDown, TrendingUp, X as XIcon, Ban, BookMarked } from "lucide-react";
+import { Button, Chips, Coin, ComplianceBadge, Field, GradeChip, Modal, ProgressBar, SectionLabel, Segmented, Tag } from "./ui";
 import { ScreenshotManager, type DraftShot } from "./Screenshots";
 import { ReferencePanel } from "./ReferencePanel";
 
@@ -40,11 +41,34 @@ function Num({ id, value, onChange, placeholder }: { id: string; value?: string;
   );
 }
 
+const SECTION_ICONS: Record<string, ReactNode> = {
+  A: <ClipboardList />, B: <Crosshair />, C: <Activity />, D: <CircleCheck />, E: <ImageIcon />, F: <BookOpen />,
+};
+
 function Section({ id, letter, title, children, aside }: { id: string; letter: string; title: string; children: ReactNode; aside?: ReactNode }) {
   return (
-    <Card className="scroll-mt-28" title={<span id={id}><span className="mr-2 text-accent">{letter}.</span>{title}</span>} action={aside}>
-      {children}
-    </Card>
+    <section id={id} className="surface scroll-mt-40 p-5 sm:p-6">
+      <SectionLabel icon={SECTION_ICONS[letter]} action={aside}>{title}</SectionLabel>
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+/** Long / Short toggle: blue for long, red for short, as in the Add Trade modal. */
+function DirectionToggle({ value, onChange }: { value: Direction; onChange: (d: Direction) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Direction" className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-panel-2 p-1">
+      {(["long", "short"] as Direction[]).map((d) => {
+        const on = value === d;
+        return (
+          <button key={d} type="button" role="radio" aria-checked={on} onClick={() => onChange(d)}
+            className={clsx("flex h-11 items-center justify-center gap-2 rounded-lg text-[15px] font-semibold capitalize transition",
+              on && d === "long" && "bg-accent/20 text-accent", on && d === "short" && "bg-loss/20 text-loss", !on && "text-muted hover:text-ink")}>
+            {d === "long" ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}{d}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -172,36 +196,44 @@ export function TradeForm({ initial, initialShots, isNew, onSaved, onCancel }: T
   const duration = durationMinutes(t.entryAtUtc, t.exitAtUtc);
 
   return (
-    <div className="lg:grid lg:grid-cols-[1fr_320px] lg:gap-4">
-      <div className="flex flex-col gap-4">
-        {/* Sticky progress header */}
-        <div className="sticky top-[53px] z-10 -mx-3 border-b border-line bg-bg/95 px-3 py-2 backdrop-blur md:top-0 sm:-mx-6 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="mr-auto text-lg font-bold">
-              {isNew ? "Add trade" : `Edit ${tradeCode(t.seq)}`}
-              <span className="ml-2 text-xs font-normal text-muted">{version.strategyName} v{version.version}</span>
-            </h1>
+    <div className="lg:grid lg:grid-cols-[1fr_340px] lg:gap-6">
+      <div className="flex min-w-0 flex-col gap-5">
+        {/* Sticky trade header */}
+        <div className="z-10 -mx-3 border-b lg:sticky border-line bg-bg/95 px-3 pb-4 pt-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-[88px] lg:mx-0 lg:px-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <Coin size={30} />
+            <h1 className="text-2xl font-bold tracking-tight">{t.instrument}</h1>
+            {missed ? <Tag className="uppercase">Missed</Tag> : t.status === "open" ? <Tag tone="accent" className="uppercase">Open</Tag> : Number(d.trade.pnl ?? 0) > 0 ? <Tag tone="accent" className="uppercase">Winner</Tag> : Number(d.trade.pnl ?? 0) < 0 ? <Tag tone="loss" className="uppercase">Loser</Tag> : <Tag className="uppercase">{isNew ? "New" : "Breakeven"}</Tag>}
             <ComplianceBadge badge={d.trade.badge} pct={d.trade.compliancePct} />
-            <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
-            <Button type="button" variant="primary" size="sm" onClick={save} disabled={saving}>
-              {saving ? "Saving…" : d.trade.completenessPct >= 100 ? "Save trade" : "Save draft"}
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+            <span className={clsx("font-semibold capitalize", t.direction === "long" ? "text-accent" : "text-loss")}>{t.direction}</span>
+            <span>•</span><span>Entry <strong className="font-semibold text-ink">{t.entryPrice || "—"}</strong></span>
+            <span>•</span><span>Size <strong className="font-semibold text-ink">{t.lots ? Number((Number(t.lots) * Number(t.positions ?? 1)).toFixed(2)) : "—"}</strong></span>
+            <span>•</span><span>{t.date} {entryTime}</span>
+            <span>•</span><span>{isNew ? tradeCode(settings?.nextSeq ?? 0) : tradeCode(t.seq)} · {version.strategyName} v{version.version}</span>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" onClick={() => setShowRef(true)} className="lg:hidden"><BookMarked />Reference</Button>
+            <Button type="button" size="sm" onClick={onCancel}><XIcon />Cancel</Button>
+            <Button type="button" variant="primary" size="sm" className="!px-6" onClick={save} disabled={saving}>
+              {saving ? "Saving…" : d.trade.completenessPct >= 100 ? "Save" : "Save draft"}
             </Button>
+            <div className="ml-auto flex min-w-[200px] flex-1 items-center gap-2 text-xs text-muted sm:max-w-xs">
+              <span className="whitespace-nowrap">Journal {d.trade.completenessPct}%</span>
+              <ProgressBar pct={d.trade.completenessPct} label="Journal completeness" />
+            </div>
           </div>
-          <div className="mt-2 flex items-center gap-2 text-xs text-muted">
-            <span className="whitespace-nowrap">Journal {d.trade.completenessPct}% complete</span>
-            <ProgressBar pct={d.trade.completenessPct} label="Journal completeness" />
-          </div>
-          <nav className="mt-1.5 flex gap-3 overflow-x-auto text-xs text-muted" aria-label="Form steps">
+          <nav className="mt-3 flex gap-1.5 overflow-x-auto" aria-label="Form steps">
             {[["a", "Basics"], ["b", "TOPG"], ["c", missed ? "Setup" : "Execution"], ["d", "Rules"], ["e", "Screenshots"], ["f", "Review"]].map(([id, l]) => (
-              <a key={id} href={`#sec-${id}`} className="whitespace-nowrap hover:text-accent">{id.toUpperCase()}. {l}</a>
+              <a key={id} href={`#sec-${id}`} className="whitespace-nowrap rounded-lg border border-line bg-panel px-3 py-1.5 text-xs font-medium text-muted hover:border-accent hover:text-accent">{l}</a>
             ))}
-            <button type="button" className="ml-auto whitespace-nowrap text-accent lg:hidden" onClick={() => setShowRef(true)}>TOPG reference</button>
           </nav>
-          {error && <p role="alert" className="mt-1.5 text-sm text-loss">{error}</p>}
+          {error && <p role="alert" className="mt-2 text-sm text-loss">{error}</p>}
         </div>
 
         {d.warnings.length > 0 && (
-          <div role="status" className="rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm text-warn">
+          <div role="status" className="rounded-2xl border border-warn/30 bg-warn/10 p-4 text-sm text-warn">
             <strong className="mb-1 block text-xs uppercase">Rule warnings</strong>
             <ul className="list-inside list-disc space-y-0.5">{d.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
             <p className="mt-1 text-[11px] opacity-80">Warnings don&apos;t block saving: a rule-break trade must still be logged.</p>
@@ -211,7 +243,7 @@ export function TradeForm({ initial, initialShots, isNew, onSaved, onCancel }: T
         <Section id="sec-a" letter="A" title="Basics" aside={<span className="text-xs text-muted">{tradeCode(isNew ? settings?.nextSeq ?? 0 : t.seq)}</span>}>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <span className="mb-1 block text-xs font-medium text-muted">Entry type <span className="text-loss">*</span></span>
+              <span className="label mb-1.5 block">Entry type <span className="text-loss">*</span></span>
               <Segmented<EntryType>
                 label="Entry type"
                 value={t.entryType}
@@ -255,12 +287,12 @@ export function TradeForm({ initial, initialShots, isNew, onSaved, onCancel }: T
               )}
             </Field>
             <div>
-              <span className="mb-1 block text-xs font-medium text-muted">Direction <span className="text-loss">*</span></span>
-              <Segmented<Direction> label="Direction" value={t.direction} onChange={(v) => set({ direction: v })} options={[{ value: "long", label: "Long" }, { value: "short", label: "Short" }]} />
+              <span className="label mb-1.5 block">Direction <span className="text-loss">*</span></span>
+              <DirectionToggle value={t.direction} onChange={(v) => set({ direction: v })} />
             </div>
             {!missed && (
               <div>
-                <span className="mb-1 block text-xs font-medium text-muted">Status <span className="text-loss">*</span></span>
+                <span className="label mb-1.5 block">Status <span className="text-loss">*</span></span>
                 <Segmented label="Status" value={t.status} onChange={(v) => set({ status: v })} options={[{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }]} />
               </div>
             )}
@@ -281,7 +313,7 @@ export function TradeForm({ initial, initialShots, isNew, onSaved, onCancel }: T
               )}
             </Field>
             <div>
-              <span className="mb-1 block text-xs font-medium text-muted">HTF bias <span className="text-loss">*</span></span>
+              <span className="label mb-1.5 block">HTF bias <span className="text-loss">*</span></span>
               <Segmented<HtfBias> label="HTF bias" value={t.htfBias} onChange={(v) => set({ htfBias: v })} options={[{ value: "bullish", label: "Bullish" }, { value: "bearish", label: "Bearish" }, { value: "range", label: "Range" }]} />
             </div>
             <Field label="Bias timeframe">
@@ -292,7 +324,7 @@ export function TradeForm({ initial, initialShots, isNew, onSaved, onCancel }: T
             </Field>
           </div>
           <fieldset className="mt-4">
-            <legend className="mb-1.5 text-xs font-medium text-muted">Components present <span className="text-loss">*</span> (required items marked ●)</legend>
+            <legend className="label mb-2">Components present <span className="text-loss">*</span> (required items marked ●)</legend>
             <div className="grid gap-1.5 sm:grid-cols-2">
               {version.components.map((c) => {
                 const on = t.componentIds.includes(c.id);
@@ -361,7 +393,7 @@ export function TradeForm({ initial, initialShots, isNew, onSaved, onCancel }: T
           ) : (
             <>
               <div className="mt-3">
-                <span className="mb-1 block text-xs font-medium text-muted">SL moved? <span className="text-loss">*</span></span>
+                <span className="label mb-1.5 block">SL moved? <span className="text-loss">*</span></span>
                 <Segmented label="SL moved" value={t.slMoved} onChange={(v) => set({ slMoved: v })} options={[{ value: "no", label: "No" }, { value: "tighter", label: "Yes, tighter" }, { value: "wider", label: "Yes, wider" }]} />
               </div>
               {closed && (
@@ -387,7 +419,7 @@ export function TradeForm({ initial, initialShots, isNew, onSaved, onCancel }: T
               {closed && (
                 <div className="mt-3">
                   <div className="mb-1 flex items-center justify-between">
-                    <span className="text-xs font-medium text-muted">Partial closes</span>
+                    <span className="label">Partial closes</span>
                     <Button type="button" size="sm" onClick={() => set({ partials: [...t.partials, { id: crypto.randomUUID(), time: "", price: "", lots: "" }] })}>+ Add partial</Button>
                   </div>
                   {t.partials.map((p, i) => (
@@ -428,53 +460,110 @@ export function TradeForm({ initial, initialShots, isNew, onSaved, onCancel }: T
         </Section>
 
         <Section id="sec-f" letter="F" title="Review and psychology">
-          <div className="grid gap-3">
-            <Field label="Pre-trade analysis">{(id) => <textarea id={id} rows={3} className="field" value={t.preAnalysis ?? ""} onChange={(e) => set({ preAnalysis: e.target.value })} />}</Field>
-            <Field label="Post-trade review">{(id) => <textarea id={id} rows={3} className="field" placeholder="What happened compared with the plan?" value={t.postReview ?? ""} onChange={(e) => set({ postReview: e.target.value })} />}</Field>
-            {(["Before", "During", "After"] as const).map((when) => {
-              const key = `emotions${when}` as "emotionsBefore" | "emotionsDuring" | "emotionsAfter";
-              return (
-                <div key={when}>
-                  <span className="mb-1 block text-xs font-medium text-muted">Emotions {when.toLowerCase()}</span>
-                  <Chips label={`Emotions ${when}`} options={EMOTION_TAGS} value={t[key]} onChange={(v) => set({ [key]: v })} allowCustom />
-                </div>
-              );
-            })}
+          <div className="grid gap-6 md:grid-cols-2">
             <div>
-              <span className="mb-1 block text-xs font-medium text-muted">Mistakes</span>
-              <Chips label="Mistakes" options={MISTAKE_TAGS} value={t.mistakes} onChange={(v) => set({ mistakes: v })} allowCustom />
+              <SectionLabel icon={<ClipboardList />}>Pre-trade analysis</SectionLabel>
+              <textarea aria-label="Pre-trade analysis" rows={5} className="field !min-h-[150px] !border-transparent !bg-panel-2" placeholder="What did you see? Plan, thesis, levels, risk..." value={t.preAnalysis ?? ""} onChange={(e) => set({ preAnalysis: e.target.value })} />
             </div>
-            <Field label="Lessons learned">{(id) => <textarea id={id} rows={2} className="field" value={t.lessons ?? ""} onChange={(e) => set({ lessons: e.target.value })} />}</Field>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={`Execution rating: ${t.rating ?? "not rated"}/10`}>
-                {(id) => <input id={id} type="range" min={1} max={10} value={t.rating ?? 5} onChange={(e) => set({ rating: Number(e.target.value) })} className="h-10 accent-[var(--accent)]" />}
-              </Field>
-              <div>
-                <span className="mb-1 block text-xs font-medium text-muted">Would take it again?</span>
-                <Segmented label="Would take it again" value={t.wouldTakeAgain} onChange={(v) => set({ wouldTakeAgain: v })} options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]} />
+            <div>
+              <SectionLabel icon={<CircleCheck />}>Post-trade review</SectionLabel>
+              <textarea aria-label="Post-trade review" rows={5} className="field !min-h-[150px] !border-transparent !bg-panel-2" placeholder="What happened? Execution, slippage, improvements..." value={t.postReview ?? ""} onChange={(e) => set({ postReview: e.target.value })} />
+            </div>
+            <div>
+              <SectionLabel icon={<Smile />}>Emotions</SectionLabel>
+              <div className="flex flex-col gap-3 rounded-xl bg-panel-2 p-4">
+                {(["Before", "During", "After"] as const).map((when) => {
+                  const key = `emotions${when}` as "emotionsBefore" | "emotionsDuring" | "emotionsAfter";
+                  return (
+                    <div key={when}>
+                      <span className="mb-1.5 block text-xs text-muted">{when}</span>
+                      <Chips label={`Emotions ${when}`} options={EMOTION_TAGS} value={t[key]} onChange={(v) => set({ [key]: v })} allowCustom />
+                    </div>
+                  );
+                })}
               </div>
             </div>
             <div>
-              <span className="mb-1 block text-xs font-medium text-muted">Free tags</span>
-              <Chips label="Free tags" options={[]} value={t.tags} onChange={(v) => set({ tags: v })} allowCustom />
+              <SectionLabel icon={<BookOpen />}>Lessons learned</SectionLabel>
+              <textarea aria-label="Lessons learned" rows={5} className="field !min-h-[150px] !border-transparent !bg-panel-2" placeholder="Key takeaways to repeat or avoid..." value={t.lessons ?? ""} onChange={(e) => set({ lessons: e.target.value })} />
+            </div>
+
+            <div className="rounded-2xl bg-panel-2 p-5">
+              <SectionLabel icon={<Crosshair />}>Risk : Reward</SectionLabel>
+              <div className="mt-3 flex items-center gap-3">
+                <span className="grid h-11 w-[72px] place-items-center rounded-xl bg-bg text-lg font-semibold">1</span>
+                <span className="text-lg font-bold text-accent">:</span>
+                <span className="grid h-11 min-w-[72px] place-items-center rounded-xl bg-bg px-3 text-lg font-semibold tabular-nums">{d.trade.rPlanned ?? "—"}</span>
+                <span className="ml-auto text-xs text-muted">Planned ratio · min 1:{version.minRR}</span>
+              </div>
+            </div>
+            <div className="rounded-2xl bg-panel-2 p-5">
+              <div className="flex items-center justify-between">
+                <SectionLabel icon={<Star />}>Rating</SectionLabel>
+                <span className="text-lg font-bold text-accent">{t.rating !== undefined ? `${t.rating.toFixed(1)}/10` : "—/10"}</span>
+              </div>
+              <input aria-label="Execution rating" type="range" min={1} max={10} value={t.rating ?? 5} onChange={(e) => set({ rating: Number(e.target.value) })} className="rating-range mt-2 w-full" />
+              <div className="mt-1 flex justify-between text-[11px] text-faint"><span>1</span><span>5</span><span>10</span></div>
+            </div>
+          </div>
+
+          <div className="mt-6">
+            <SectionLabel icon={<TagIcon />}>Tags</SectionLabel>
+            <Chips label="Free tags" options={[]} value={t.tags} onChange={(v) => set({ tags: v })} allowCustom />
+          </div>
+
+          <div className="mt-6">
+            <SectionLabel icon={<Ban />} action={<Tag tone={t.mistakes.length ? "loss" : "accent"}>{t.mistakes.length} logged</Tag>}>Mistakes</SectionLabel>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {[...new Set([...MISTAKE_TAGS, ...t.mistakes])].map((m) => {
+                const on = t.mistakes.includes(m);
+                return (
+                  <label key={m} className={clsx("flex min-h-[52px] cursor-pointer items-center gap-3 rounded-xl border px-4 text-[15px] transition", on ? "border-loss/40 bg-loss/10" : "border-line bg-panel-2 hover:border-faint")}>
+                    <input type="checkbox" checked={on} onChange={() => set({ mistakes: on ? t.mistakes.filter((x) => x !== m) : [...t.mistakes, m] })} className="h-5 w-5 rounded-md accent-[var(--loss)]" />
+                    {m}
+                  </label>
+                );
+              })}
+              <CustomItem onAdd={(m) => !t.mistakes.includes(m) && set({ mistakes: [...t.mistakes, m] })} />
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            <div>
+              <span className="label mb-1.5 block">Would take it again?</span>
+              <Segmented label="Would take it again" value={t.wouldTakeAgain} onChange={(v) => set({ wouldTakeAgain: v })} options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]} />
             </div>
           </div>
         </Section>
 
-        <div className="flex justify-end gap-2 pb-4">
-          <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+        <div className="flex justify-end gap-3 pb-4">
+          <Button type="button" onClick={onCancel}>Cancel</Button>
           <Button type="button" variant="primary" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
         </div>
       </div>
 
       <aside className="hidden lg:block">
-        <div className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl border border-line bg-panel p-4">
+        <div className="surface scroll-thin sticky top-[112px] max-h-[calc(100vh-8rem)] overflow-y-auto p-5">
           <ReferencePanel version={version} entryModelId={t.entryModelId} />
         </div>
       </aside>
       <Modal open={showRef} onClose={() => setShowRef(false)} title="TOPG reference">
         <ReferencePanel version={version} entryModelId={t.entryModelId} />
       </Modal>
+    </div>
+  );
+}
+
+function CustomItem({ onAdd }: { onAdd: (s: string) => void }) {
+  const [v, setV] = useState("");
+  const add = () => {
+    if (v.trim()) onAdd(v.trim());
+    setV("");
+  };
+  return (
+    <div className="flex min-h-[52px] items-center gap-2 rounded-xl border border-dashed border-line pl-4 pr-2">
+      <input aria-label="Add custom mistake" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} placeholder="Add custom item..." className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
+      <button type="button" aria-label="Add" onClick={add} className="grid h-9 w-9 place-items-center rounded-lg bg-accent/20 text-xl text-accent hover:bg-accent/30">+</button>
     </div>
   );
 }

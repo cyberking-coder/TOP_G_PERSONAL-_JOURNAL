@@ -214,3 +214,82 @@ export function missedSummary(trades: Trade[]) {
   const rs = missed.map((t) => t.hypotheticalR).filter((r): r is number => r !== undefined);
   return { count: missed.length, totalR: rs.reduce((a, b) => a + b, 0), withExit: rs.length };
 }
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+const avg = (xs: number[]) => (xs.length ? sum(xs) / xs.length : undefined);
+
+/** One point per IST day from start to end (inclusive): cumulative P&L and drawdown from peak. */
+export function dailyCumulative(trades: Trade[], start: string, end: string) {
+  const days = byDay(trades);
+  const out: { date: string; pnl: number; cum: number; dd: number }[] = [];
+  let cum = 0, peak = 0;
+  for (const [d, e] of days) if (d < start) cum += e.pnl;
+  peak = Math.max(0, cum);
+  for (let d = start; d <= end; d = addDaysLocal(d, 1)) {
+    const p = days.get(d)?.pnl ?? 0;
+    cum += p;
+    peak = Math.max(peak, cum);
+    out.push({ date: d, pnl: p, cum: Math.round(cum * 100) / 100, dd: Math.round((cum - peak) * 100) / 100 });
+  }
+  return out;
+}
+function addDaysLocal(date: string, n: number) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+const holdMin = (t: Trade) => (t.exitAtUtc ? (Date.parse(t.exitAtUtc) - Date.parse(t.entryAtUtc)) / 60000 : undefined);
+
+/** The long statistics table and the headline numbers on the analysis page. */
+export function detailedStats(trades: Trade[]) {
+  const res = trades.filter(isResult).sort(byTime);
+  const p = (t: Trade) => pnlOf(t).toNumber();
+  const wins = res.filter((t) => p(t) > 0), losses = res.filter((t) => p(t) < 0), be = res.filter((t) => p(t) === 0);
+  const grossProfit = sum(wins.map(p)), grossLoss = sum(losses.map(p));
+  let maxW = 0, maxL = 0, w = 0, l = 0;
+  for (const t of res) {
+    if (p(t) > 0) { w++; l = 0; } else if (p(t) < 0) { l++; w = 0; } else { w = 0; l = 0; }
+    maxW = Math.max(maxW, w); maxL = Math.max(maxL, l);
+  }
+  const dayMap = new Map<string, number>();
+  for (const t of res) dayMap.set(t.date, (dayMap.get(t.date) ?? 0) + p(t));
+  const dayPnls = [...dayMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const winDays = dayPnls.filter(([, v]) => v > 0).map(([, v]) => v), lossDays = dayPnls.filter(([, v]) => v < 0).map(([, v]) => v);
+  let dw = 0, dl = 0, maxDW = 0, maxDL = 0;
+  for (const [, v] of dayPnls) {
+    if (v > 0) { dw++; dl = 0; } else if (v < 0) { dl++; dw = 0; } else { dw = 0; dl = 0; }
+    maxDW = Math.max(maxDW, dw); maxDL = Math.max(maxDL, dl);
+  }
+  let cum = 0, peak = 0, maxDD = 0, maxDDPct: number | undefined;
+  for (const t of res) {
+    cum += p(t); peak = Math.max(peak, cum);
+    if (cum - peak < maxDD) { maxDD = cum - peak; maxDDPct = peak > 0 ? ((cum - peak) / peak) * 100 : undefined; }
+  }
+  const monthMap = new Map<string, number>();
+  for (const t of res) monthMap.set(t.date.slice(0, 7), (monthMap.get(t.date.slice(0, 7)) ?? 0) + p(t));
+  const months = [...monthMap.entries()].sort((a, b) => b[1] - a[1]);
+  const holds = (ts: Trade[]) => avg(ts.map(holdMin).filter((x): x is number => x !== undefined));
+  const lots = res.map((t) => Number(t.lots ?? 0) * Number(t.positions ?? 1)).filter((x) => x > 0);
+  const total = grossProfit + grossLoss;
+  return {
+    total, count: res.length, wins: wins.length, losses: losses.length, breakeven: be.length,
+    winRate: res.length ? (wins.length / res.length) * 100 : 0,
+    grossProfit, grossLoss,
+    profitFactor: grossLoss === 0 ? (grossProfit > 0 ? Infinity : undefined) : grossProfit / Math.abs(grossLoss),
+    expectancy: res.length ? total / res.length : undefined,
+    avgWin: avg(wins.map(p)), avgLoss: avg(losses.map(p)),
+    best: res.length ? Math.max(...res.map(p)) : undefined, worst: res.length ? Math.min(...res.map(p)) : undefined,
+    maxConsecWins: maxW, maxConsecLosses: maxL, currentWinStreak: w, currentLossStreak: l,
+    rrRatio: avg(wins.map(p)) !== undefined && avg(losses.map(p)) ? Math.abs(avg(wins.map(p))! / avg(losses.map(p))!) : undefined,
+    commissions: sum(res.map((t) => Number(t.commission ?? 0))), swap: sum(res.map((t) => Number(t.swap ?? 0))),
+    tradingDays: dayPnls.length, winningDays: winDays.length, losingDays: lossDays.length, breakevenDays: dayPnls.length - winDays.length - lossDays.length,
+    maxConsecWinDays: maxDW, maxConsecLossDays: maxDL,
+    avgDaily: avg(dayPnls.map(([, v]) => v)), avgWinDay: avg(winDays), avgLossDay: avg(lossDays),
+    bestDay: winDays.length ? Math.max(...winDays) : undefined, worstDay: lossDays.length ? Math.min(...lossDays) : undefined,
+    avgDailyVolume: dayPnls.length ? sum(lots) / dayPnls.length : 0,
+    maxDD, maxDDPct,
+    holdAll: holds(res), holdWin: holds(wins), holdLoss: holds(losses),
+    bestMonth: months[0], worstMonth: months[months.length - 1], avgMonth: avg(months.map(([, v]) => v)),
+    open: trades.filter((t) => t.entryType !== "missed" && t.status === "open").length,
+  };
+}
