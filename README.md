@@ -54,8 +54,9 @@ All reads and writes go through one interface (`src/lib/repo/types.ts`), with
 ### Connect Supabase
 
 1. **Create a project** at supabase.com.
-2. **Create the schema.** Either paste `supabase/migrations/0001_init.sql` into
-   the dashboard's SQL Editor and run it, or use the CLI:
+2. **Create the schema.** Either paste `supabase/migrations/0001_init.sql` and
+   then `supabase/migrations/0002_grants.sql` into the dashboard's SQL Editor and
+   run each, or use the CLI:
    ```bash
    npx supabase link --project-ref <your-project-ref>
    ```
@@ -65,7 +66,9 @@ All reads and writes go through one interface (`src/lib/repo/types.ts`), with
    This creates the 16 tables, row-level security on every one, the
    `screenshots` Storage bucket (private, 10 MB, images only) and three functions:
    `bootstrap_account` (first-time setup), `create_strategy_version`
-   (blueprint versions) and `upsert_trade` (server-only).
+   (blueprint versions) and `upsert_trade` (server-only). `0002_grants.sql`
+   gives the API roles access to those tables. Some projects don't grant it
+   automatically, and without it every request fails with "permission denied".
 3. **Set the environment variables** from Project Settings → API, in `.env.local`
    for development and in Vercel for production (see `.env.example`):
    - `NEXT_PUBLIC_SUPABASE_URL`
