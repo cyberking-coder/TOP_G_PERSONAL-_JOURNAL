@@ -107,9 +107,10 @@ export default function PlaybookPage() {
             <SectionLabel icon={<Scale />}>The two-trade day</SectionLabel>
             <ol className="space-y-2 text-sm">
               <li><strong>1st trade</strong> <span className="text-muted">A++ only.</span></li>
-              <li><Tag tone="profit">Won</Tag> <span className="text-muted">2nd trade A++, risk only 30% of the 1st trade&apos;s profit.</span></li>
+              <li><Tag tone="profit">Won</Tag> <span className="text-muted">Done for the day (your rule 1). The course would allow a 2nd trade risking 30% of the profit.</span></li>
               <li><Tag tone="loss">Lost</Tag> <span className="text-muted">2nd trade A++, half the lots.</span></li>
               <li className="font-semibold">After the 2nd trade: done for the day.</li>
+              <li className="text-xs text-muted">London stays blocked in your blueprint; take both trades in your allowed sessions.</li>
             </ol>
             <p className="mt-3 text-xs text-muted">TP: buys at the last confirmed high, sells at the last confirmed low.</p>
           </section>

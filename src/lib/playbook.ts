@@ -343,7 +343,7 @@ export const LESSONS: Lesson[] = [
           "Scenario A: 1st trade in the London session, A++ only. If it wins, the 2nd in New York, A++ only, risking just 30% of the 1st trade's profit.",
           "Scenario B: 1st trade in London, A++ only. If it loses, the 2nd in New York, A++ only, with half the lots of the London trade. Win or lose, you're done for the day.",
         ],
-        note: "Welcome to discipline trading.",
+        note: "Welcome to discipline trading. Your blueprint is stricter: no trade after a win, and London stays blocked. Your rules come first.",
       },
       {
         title: "Over-confidence",
