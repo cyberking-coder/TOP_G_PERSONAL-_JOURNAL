@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { seedBlueprint, TOPG_COMPONENTS, TOPG_MODELS } from "./seed";
-import { mtfCondition, needsTopgUpgrade, upgradeToTopg } from "./playbook";
+import { moveTradeToVersion, mtfCondition, needsTopgUpgrade, upgradeToTopg } from "./playbook";
+import { analyzeTrade, autoReview } from "./review";
 import { blankTrade } from "./factory";
 import { deriveSession, istToUtcIso, utcIsoToIst, exitIsoFrom, OFF_SESSION } from "./time";
 import { gradeSetup } from "./grading";
@@ -267,6 +268,17 @@ describe("TOPG upgrade", () => {
   const next = upgradeToTopg(old);
   const all = JSON.stringify(next);
 
+  it("moves an old SMT trade onto the TOPG blueprint", () => {
+    const old2: StrategyVersion = { ...old, entryModels: [...old.entryModels, { id: "m-smt-dtdb", name: "SMT + Double Top/Bottom", description: "", requiredComponentIds: [] }] };
+    const t = { ...trade(), versionId: old.id, entryModelId: "m-smt-qml", componentIds: ["c-mta", "c-smt", "c-qml"], ruleChecks: [{ ruleId: "r-gone", result: "followed" as const, auto: false }] };
+    const m = moveTradeToVersion(t, old2, { ...next, id: "v-next" });
+    expect(m.versionId).toBe("v-next");
+    expect(m.entryModelId).toBe("m-qml");
+    expect(m.componentIds).toEqual(["c-mta", "c-qml"]);
+    expect(m.ruleChecks).toEqual([]);
+    const short = moveTradeToVersion({ ...t, entryModelId: "m-smt-dtdb", direction: "short" }, old2, next);
+    expect(short.entryModelId).toBe("m-dt");
+  });
   it("removes SMT and Fib everywhere", () => {
     expect(needsTopgUpgrade(old)).toBe(true);
     expect(all).not.toMatch(/SMT|Fib/);
@@ -300,5 +312,33 @@ describe("TOPG upgrade", () => {
     expect(mtfCondition("bull", "bull", "bear")).toMatchObject({ condition: 2, confirm: "5m CHOCH", direction: "bull" });
     expect(mtfCondition("bear", "bull", "bull")).toMatchObject({ condition: 3, confirm: "1H CHOCH", direction: "bear" });
     expect(mtfCondition("bull", "bear", "bull").condition).toBeUndefined();
+  });
+});
+
+describe("trade review", () => {
+  const followAll = (t: Trade) => ({ ...t, ruleChecks: v.rules.map((r) => ({ ruleId: r.id, result: "followed" as const, auto: false })) });
+  it("scores a clean A setup high, whatever the P&L", () => {
+    const t = deriveTrade(followAll(trade({ htfBias: "bullish", direction: "long", status: "closed", exitPrice: "2645", exitReason: "sl", emotionsBefore: ["Calm"] })), v, [], noShots).trade;
+    const r = analyzeTrade(t, v);
+    expect(Number(t.pnl)).toBeLessThan(0);
+    expect(r.score).toBeGreaterThanOrEqual(8);
+    expect(r.right.map((x) => x.text)).toContain("Traded with the bullish HTF bias");
+  });
+  it("lists what went wrong with a playbook tip and lowers the score", () => {
+    const t = deriveTrade(trade({ htfBias: "bearish", direction: "long", slMoved: "wider", componentIds: ["c-mta"], mistakes: ["No LTF confirmation"], emotionsDuring: ["FOMO"] }), v, [], noShots).trade;
+    const r = analyzeTrade(t, v);
+    const wrong = r.wrong.map((x) => x.text);
+    expect(wrong).toContain("Went long against the bearish HTF bias");
+    expect(wrong).toContain("Moved the SL wider");
+    expect(wrong).toContain("Missing: LTF confirmation");
+    expect(r.wrong.find((x) => x.text === "No LTF confirmation")?.tip).toMatch(/5m candle/);
+    expect(r.score).toBeLessThanOrEqual(4);
+  });
+  it("writes the review from the journal", () => {
+    const t = deriveTrade(followAll(trade({ htfBias: "bullish", status: "closed", exitPrice: "2660", exitReason: "tp", emotionsBefore: ["Calm"] })), v, [], noShots).trade;
+    const a = autoReview(t, v);
+    expect(a.preAnalysis).toMatch(/^Long XAUUSD on 2026-12-10 at 19:00 IST \(New York\), entry model TJL\./);
+    expect(a.postReview).toMatch(/TP hit at 2660/);
+    expect(a.lessons).toMatch(/Clean trade/);
   });
 });

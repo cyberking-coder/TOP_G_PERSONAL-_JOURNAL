@@ -1,4 +1,4 @@
-import type { StrategyVersion } from "./types";
+import type { StrategyVersion, Trade } from "./types";
 import { TOPG_COMPONENTS, TOPG_DESCRIPTION, TOPG_MODELS, TOPG_RULES, TOPG_SL_RULE, TOPG_TP_RULE } from "./seed";
 
 // Notes from the "TopG Forex" course PDF (Trader Mindspace, lectures 1–10).
@@ -445,5 +445,29 @@ export function topgUpgradeSummary(v: StrategyVersion) {
   return {
     added: [...after].filter((id) => !before.has(id)).length,
     removed: [...before].filter((id) => !after.has(id)).length,
+  };
+}
+
+/**
+ * Move a trade logged under an older (SMT / Fib) blueprint onto the current
+ * TOPG one, so its journal shows the TOPG checklist. The entry model is matched
+ * by name (an old "Double Top/Bottom" becomes DT for sells and DB for buys);
+ * components and rule marks that exist in both versions are kept.
+ */
+export function moveTradeToVersion(t: Trade, from: StrategyVersion, to: StrategyVersion): Trade {
+  const oldName = from.entryModels.find((m) => m.id === t.entryModelId)?.name ?? "";
+  const byName = (n: string) => to.entryModels.find((m) => m.name === n);
+  let model = to.entryModels.find((m) => m.id === t.entryModelId);
+  if (!model && /double top|double bottom|\bD[BT]\b/i.test(oldName)) model = byName(t.direction === "short" ? "DT" : "DB");
+  if (!model) model = to.entryModels.find((m) => new RegExp(`\\b${m.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(oldName));
+  const ids = new Set(to.components.map((c) => c.id));
+  const rules = new Set(to.rules.map((r) => r.id));
+  return {
+    ...t,
+    versionId: to.id,
+    entryModelId: model?.id,
+    componentIds: [...new Set([...t.componentIds.filter((id) => ids.has(id)), ...(model?.requiredComponentIds ?? [])])],
+    ruleChecks: t.ruleChecks.filter((c) => rules.has(c.ruleId)),
+    gradeOverridden: false,
   };
 }

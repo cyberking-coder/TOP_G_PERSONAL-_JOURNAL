@@ -1,10 +1,11 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Account, Settings, StrategyVersion, Trade } from "./types";
 import { repo } from "./db";
 import type { NewAccount } from "./repo/types";
 import { seedBlueprint } from "./seed";
+import { needsTopgUpgrade, upgradeToTopg } from "./playbook";
 import { todayIst } from "./time";
 import { supabaseEnabled } from "./supabase/config";
 import { supabase } from "./supabase/browser";
@@ -101,6 +102,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     return () => sub.subscription.unsubscribe();
   }, [refresh]);
+
+  // Blueprints from before the TOPG rebuild (SMT / Fib items, old entry models)
+  // are upgraded once, automatically, as a new version. The trader's own rules,
+  // sessions and numbers are kept; older trades keep their original version.
+  const upgrading = useRef<string | null>(null);
+  useEffect(() => {
+    const cur = settings ? versions.get(settings.currentVersionId) : undefined;
+    if (!cur || upgrading.current === cur.id || !needsTopgUpgrade(cur)) return;
+    upgrading.current = cur.id;
+    const latest = [...versions.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.version ?? cur.version;
+    const [maj, min] = latest.split(".").map(Number);
+    const next: StrategyVersion = {
+      ...upgradeToTopg(cur),
+      id: `v-${crypto.randomUUID().slice(0, 8)}`,
+      version: `${maj}.${(min || 0) + 1}`,
+      createdAt: new Date().toISOString(),
+      effectiveFrom: todayIst(),
+    };
+    repo.createVersion(next).then(refresh).catch((e) => console.error("TOPG upgrade failed", e));
+  }, [settings, versions, refresh]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");

@@ -6,6 +6,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CircleCheck, NotebookPen, PartyPopper, Pencil } from "lucide-react";
 import { useApp } from "@/lib/store";
+import { moveTradeToVersion, needsTopgUpgrade } from "@/lib/playbook";
 import { repo } from "@/lib/db";
 import { tradeCode } from "@/lib/factory";
 import { fmtMoney, fmtR } from "@/lib/calc";
@@ -42,15 +43,14 @@ function QueueRow({ t, active, currency }: { t: Trade; active: boolean; currency
 }
 
 function JournalInner() {
-  const { trades, account } = useApp();
+  const { trades, account, versions, current } = useApp();
   const router = useRouter();
   const params = useSearchParams();
   const id = params.get("id");
   const isNewTrade = params.get("new") === "1";
   const [queue, setQueue] = useState<Queue>("pending");
   const [shots, setShots] = useState<{ id: string; list: DraftShot[] }>();
-  const [savedId, setSavedId] = useState<string>();
-  const [rev, setRev] = useState(0);
+  const rev = 0;
   const listOnly = params.get("list") === "1";
 
   const sorted = useMemo(() => [...trades].sort((a, b) => b.entryAtUtc.localeCompare(a.entryAtUtc)), [trades]);
@@ -72,6 +72,10 @@ function JournalInner() {
   }, [id]);
 
   const ready = selected && shots?.id === selected.id;
+  // A trade logged under the old SMT / Fib blueprint is journaled on the current TOPG one.
+  const tradeVersion = selected ? versions.get(selected.versionId) : undefined;
+  const moved = !!(selected && tradeVersion && current && tradeVersion.id !== current.id && needsTopgUpgrade(tradeVersion) && !needsTopgUpgrade(current));
+  const initial = selected && moved ? moveTradeToVersion(selected, tradeVersion!, current!) : selected;
 
   return (
     <div className="flex flex-col gap-6">
@@ -107,17 +111,16 @@ function JournalInner() {
           {isNewTrade && selected && (
             <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm">
               <CircleCheck className="h-5 w-5 shrink-0 text-accent" />
-              <p className="mr-auto"><strong>{tradeCode(selected.seq)} saved.</strong> Journal it now while it&apos;s fresh, or later: it waits here in your queue.</p>
+              <p className="mr-auto"><strong>Step 1 saved: {tradeCode(selected.seq)}.</strong> Now the journal: result, rules, emotions and screenshots. Or do it later: it waits here in your queue.</p>
               <Link href="/trades"><Button size="sm">Later</Button></Link>
             </div>
           )}
-          {savedId && savedId === id && !isNewTrade && (
-            <div role="status" className="flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm text-accent">
-              <CircleCheck className="h-5 w-5 shrink-0" />Journal saved.
-              {pending.find((t) => t.id !== id) && <Link href={`/journal?id=${pending.find((t) => t.id !== id)!.id}`} className="ml-auto font-semibold underline">Next trade to journal</Link>}
+          {moved && (
+            <div role="status" className="flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm">
+              <CircleCheck className="h-5 w-5 shrink-0 text-accent" />
+              <p>This trade was logged on the old SMT blueprint. It&apos;s shown with your TOPG checklist and entry models; saving moves it over.</p>
             </div>
           )}
-
           {!id && listOnly && pending.length > 0 && <div className="hidden lg:block"><Empty>Pick a trade from the list to journal it.</Empty></div>}
           {!id && trades.length > 0 && pending.length === 0 && (
             <Empty>
@@ -138,20 +141,14 @@ function JournalInner() {
 
           {ready && (
             <TradeForm
-              key={`${selected.id}:${rev}`}
-              initial={selected}
+              key={`${selected.id}:${rev}:${initial!.versionId}`}
+              initial={initial!}
               initialShots={shots.list}
               isNew={false}
               mode="journal"
               headerExtra={<Link href={`/trades/edit?id=${selected.id}`}><Button type="button" size="sm"><Pencil />Edit trade</Button></Link>}
               onCancel={() => router.push("/trades")}
-              onSaved={async (tid) => {
-                setSavedId(tid);
-                setShots({ id: tid, list: await repo.listScreenshots(tid) });
-                setRev((r) => r + 1);
-                router.replace(`/journal?id=${tid}`, { scroll: false });
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
+              onSaved={(tid) => router.push(`/journal/review?id=${tid}`)}
             />
           )}
         </div>

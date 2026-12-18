@@ -17,6 +17,7 @@ import { Activity, BookOpen, CircleCheck, ClipboardList, Crosshair, Image as Ima
 import { Button, Chips, Coin, ComplianceBadge, DirectionToggle, Field, GradeChip, Modal, Pnl, ProgressBar, SectionLabel, Segmented, Tag } from "./ui";
 import { ScreenshotManager, type DraftShot } from "./Screenshots";
 import { ReferencePanel } from "./ReferencePanel";
+import { Stepper } from "./Stepper";
 
 const TIMEFRAMES = ["M1", "M3", "M5", "M15", "M30", "H1", "H4", "D1"];
 const EXIT_REASONS: { value: ExitReason; label: string }[] = [
@@ -161,8 +162,9 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
   const model = version.entryModels.find((m) => m.id === t.entryModelId);
   const relevant = relevantComponentIds(version, t.entryModelId);
   // Setup and journal checks belong to the Journal page; Add trade only shows trade-entry warnings.
-  const journalOnly = version.rules.filter((r) => r.autoCheckKey === "required_components" || r.autoCheckKey === "journal_complete").map((r) => `Rule ${r.number}:`);
-  const warnings = mode === "trade" ? d.warnings.filter((w) => !journalOnly.some((p) => w.startsWith(p))) : d.warnings;
+  // "Journal every trade" is what these steps do, so it never shows as a warning here.
+  const hidden = version.rules.filter((r) => r.autoCheckKey === "journal_complete" || (mode === "trade" && r.autoCheckKey === "required_components")).map((r) => `Rule ${r.number}:`);
+  const warnings = d.warnings.filter((w) => !hidden.some((p) => w.startsWith(p)));
 
   const setRule = (ruleId: string, result: RuleResult) =>
     set({ ruleChecks: [...d.trade.ruleChecks.filter((c) => c.ruleId !== ruleId), { ruleId, result, auto: false, reason: checks.get(ruleId)?.auto ? undefined : checks.get(ruleId)?.reason }] });
@@ -177,6 +179,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
   const save = async () => {
     setError(undefined);
     if (!t.date || !/^\d{2}:\d{2}$/.test(entryTime)) return setError("Date and entry time are required.");
+    if (!journal && !t.entryModelId) return setError("Choose the entry model you traded.");
     if (d.trade.ruleChecks.some((c) => c.result === "broken" && !c.auto && !c.reason?.trim()))
       return setError("Add a one-line reason for each rule you marked Broken.");
     setSaving(true);
@@ -196,12 +199,13 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
   const pnlNum = Number(d.trade.pnl ?? 0);
   const outcome = missed ? <Tag className="uppercase">Missed</Tag> : t.status === "open" ? <Tag tone="accent" className="uppercase">Open</Tag> : pnlNum > 0 ? <Tag tone="accent" className="uppercase">Winner</Tag> : pnlNum < 0 ? <Tag tone="loss" className="uppercase">Loser</Tag> : <Tag className="uppercase">{isNew ? "New" : "Breakeven"}</Tag>;
   const steps: [string, string][] = journal
-    ? [["j-setup", "Setup"], ["j-rules", "Rules"], ["j-mind", "Psychology"], ["j-shots", "Screenshots"], ["j-review", "Review"], ["j-mistakes", "Mistakes"]]
+    ? [["j-result", "Result"], ["j-setup", "Setup"], ["j-rules", "Rules"], ["j-mind", "Emotions"], ["j-shots", "Screenshots"], ["j-mistakes", "Mistakes"]]
     : [];
 
   return (
-    <div className={clsx(!journal && "lg:grid lg:grid-cols-[1fr_340px] lg:gap-6")}>
+    <div className={clsx(!journal && "mx-auto w-full max-w-3xl")}>
       <div className="flex min-w-0 flex-col gap-5">
+        {(journal || isNew) && <Stepper step={journal ? 2 : 1} tradeId={isNew ? undefined : t.id} />}
         {/* Header */}
         <div className="z-10 -mx-3 border-b border-line bg-bg/95 px-3 pb-4 pt-2 backdrop-blur sm:-mx-6 sm:px-6 lg:sticky lg:top-[88px] lg:mx-0 lg:px-0">
           <div className="flex flex-wrap items-center gap-3">
@@ -214,16 +218,16 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
             <span className={clsx("font-semibold capitalize", t.direction === "long" ? "text-accent" : "text-loss")}>{t.direction}</span>
             <span>•</span><span>{model?.name ?? "No entry model"}</span>
-            <span>•</span><span>Entry <strong className="font-semibold text-ink">{t.entryPrice || "—"}</strong></span>
+            {journal && <><span>•</span><span>Entry <strong className="font-semibold text-ink">{t.entryPrice || "—"}</strong></span></>}
             <span>•</span><span>{t.date} {entryTime} · {t.session}</span>
             <span>•</span><span>{code} · {version.strategyName} v{version.version}</span>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" onClick={() => setShowRef(true)} className={clsx(!journal && "lg:hidden")}><BookMarked />Reference</Button>
+            <Button type="button" size="sm" onClick={() => setShowRef(true)}><BookMarked />Reference</Button>
             {headerExtra}
             <Button type="button" size="sm" onClick={onCancel}><XIcon />Cancel</Button>
             <Button type="button" variant="primary" size="sm" className="!px-6" onClick={save} disabled={saving}>
-              {saving ? "Saving…" : journal ? "Save journal" : isNew ? "Save trade" : "Save changes"}
+              {saving ? "Saving…" : journal ? "Save & review →" : isNew ? "Save & journal it →" : "Save changes"}
             </Button>
             {journal && (
               <div className="ml-auto flex min-w-[200px] flex-1 items-center gap-2 text-xs text-muted sm:max-w-xs">
@@ -251,83 +255,67 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
         )}
 
         {!journal && (
-          <>
-            <Section id="sec-a" letter="A" title="Trade" aside={<span className="text-xs text-muted">{code}</span>}>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <span className="label mb-1.5 block">Entry type <span className="text-loss">*</span></span>
-                  <Segmented<EntryType>
-                    label="Entry type"
-                    value={t.entryType}
-                    onChange={(v) => set({ entryType: v, status: v === "missed" ? "closed" : t.status })}
-                    options={[{ value: "executed", label: "Executed" }, { value: "missed", label: "Missed setup" }, { value: "rule-break", label: "Rule-break" }]}
-                  />
-                </div>
-                <Field label="Date (IST)" required hint={t.date ? dayOfWeek(t.date) : undefined}>
-                  {(id) => <input id={id} type="date" className="field" value={t.date} onChange={(e) => applyTimes(e.target.value, entryTime, exitTime)} required />}
-                </Field>
-                <Field label="Entry time (IST)" required>
-                  {(id) => <input id={id} type="time" className="field" value={entryTime} onChange={(e) => { setEntryTime(e.target.value); applyTimes(t.date, e.target.value, exitTime); }} required />}
-                </Field>
-                <Field label="Instrument" required>
-                  {(id) => (
-                    <select id={id} className="field" value={t.instrument} onChange={(e) => set({ instrument: e.target.value })}>
-                      {version.instruments.map((i) => <option key={i}>{i}</option>)}
-                    </select>
-                  )}
-                </Field>
-                <Field
-                  label="Session"
-                  hint={t.sessionOverridden ? <span className="text-warn">Overridden (auto: {autoSession}) · <button type="button" className="underline" onClick={() => set({ sessionOverridden: false, session: autoSession })}>use auto</button></span> : "Auto from the entry time"}
-                >
-                  {(id) => (
-                    <select id={id} className={clsx("field", t.sessionOverridden && "!border-warn")} value={t.session} onChange={(e) => set({ session: e.target.value, sessionOverridden: e.target.value !== autoSession })}>
-                      {[...version.sessions.map((s) => s.name), OFF_SESSION].map((s) => <option key={s}>{s}</option>)}
-                    </select>
-                  )}
-                </Field>
-                <div>
-                  <span className="label mb-1.5 block">Direction <span className="text-loss">*</span></span>
-                  <DirectionToggle value={t.direction} onChange={(v) => set({ direction: v })} />
-                </div>
-                {!missed && (
-                  <div>
-                    <span className="label mb-1.5 block">Status <span className="text-loss">*</span></span>
-                    <Segmented label="Status" value={t.status} onChange={(v) => set({ status: v })} options={[{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }]} />
-                  </div>
+          <Section id="sec-a" letter="A" title={missed ? "Missed setup" : "Trade"} aside={<span className="text-xs text-muted">{code}</span>}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Date (IST)" required hint={t.date ? dayOfWeek(t.date) : undefined}>
+                {(id) => <input id={id} type="date" className="field" value={t.date} onChange={(e) => applyTimes(e.target.value, entryTime, exitTime)} required />}
+              </Field>
+              <Field label="Entry time (IST)" required>
+                {(id) => <input id={id} type="time" className="field" value={entryTime} onChange={(e) => { setEntryTime(e.target.value); applyTimes(t.date, e.target.value, exitTime); }} required />}
+              </Field>
+              <Field label="Instrument" required>
+                {(id) => (
+                  <select id={id} className="field" value={t.instrument} onChange={(e) => set({ instrument: e.target.value })}>
+                    {version.instruments.map((i) => <option key={i}>{i}</option>)}
+                  </select>
                 )}
-                <Field label="Entry model" required>
-                  {(id) => (
-                    <select id={id} className="field" value={t.entryModelId ?? ""} onChange={(e) => {
-                      const m = version.entryModels.find((x) => x.id === e.target.value);
-                      const keep = relevantComponentIds(version, e.target.value || undefined);
-                      set({ entryModelId: e.target.value || undefined, componentIds: [...new Set([...t.componentIds.filter((id) => keep.has(id)), ...(m?.requiredComponentIds ?? [])])] });
-                    }}>
-                      <option value="">Choose…</option>
-                      {version.entryModels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                    </select>
-                  )}
-                </Field>
-                {isNew && needsTopgUpgrade(version) && (
-                  <p role="status" className="rounded-xl border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn sm:col-span-2">
-                    Your blueprint still has the old entry models. Open <Link href="/blueprint" className="font-semibold underline">Blueprint</Link>, click &quot;Rebuild as TOPG&quot; and save to get TJL, QML, DT, DB, M15 A+, EXT A+, M15, M5, M5 A+, ISS L4 A+ and H1 A+.
-                  </p>
+              </Field>
+              <Field
+                label="Session"
+                hint={t.sessionOverridden ? <span className="text-warn">Overridden (auto: {autoSession}) · <button type="button" className="underline" onClick={() => set({ sessionOverridden: false, session: autoSession })}>use auto</button></span> : "Auto from the entry time"}
+              >
+                {(id) => (
+                  <select id={id} className={clsx("field", t.sessionOverridden && "!border-warn")} value={t.session} onChange={(e) => set({ session: e.target.value, sessionOverridden: e.target.value !== autoSession })}>
+                    {[...version.sessions.map((s) => s.name), OFF_SESSION].map((s) => <option key={s}>{s}</option>)}
+                  </select>
                 )}
-                <div>
-                  <span className="label mb-1.5 block">HTF bias</span>
-                  <Segmented<HtfBias> label="HTF bias" value={t.htfBias} onChange={(v) => set({ htfBias: v })} options={[{ value: "bullish", label: "Bullish" }, { value: "bearish", label: "Bearish" }, { value: "range", label: "Range" }]} />
-                </div>
+              </Field>
+              <Field label="Entry model (strategy)" required>
+                {(id) => (
+                  <select id={id} className="field" value={t.entryModelId ?? ""} onChange={(e) => {
+                    const m = version.entryModels.find((x) => x.id === e.target.value);
+                    const keep = relevantComponentIds(version, e.target.value || undefined);
+                    set({ entryModelId: e.target.value || undefined, componentIds: [...new Set([...t.componentIds.filter((id) => keep.has(id)), ...(m?.requiredComponentIds ?? [])])] });
+                  }}>
+                    <option value="">Choose…</option>
+                    {version.entryModels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </select>
+                )}
+              </Field>
+              <Field label="Lot size (per position)" required hint={`${t.positions ?? version.defaultPositions} positions · plan ${version.defaultLot} lots`}>
+                {(id) => <Num id={id} value={t.lots} onChange={(v) => set({ lots: v })} />}
+              </Field>
+              <div className="sm:col-span-2">
+                <span className="label mb-1.5 block">Long / short <span className="text-loss">*</span></span>
+                <DirectionToggle value={t.direction} onChange={(v) => set({ direction: v })} />
               </div>
-            </Section>
+              {isNew && needsTopgUpgrade(version) && (
+                <p role="status" className="rounded-xl border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn sm:col-span-2">
+                  Your blueprint still has the old entry models. Reload the page to switch to TJL, QML, DT, DB, M15 A+, EXT A+, M15, M5, M5 A+, ISS L4 A+ and H1 A+.
+                </p>
+              )}
+            </div>
+          </Section>
+        )}
 
-            <Section id="sec-c" letter="C" title={missed ? "Levels and missed reason" : "Prices and size"}>
+        {journal && (
+          <>
+            <Section id="j-result" letter="C" title={missed ? "Levels and why you missed it" : "Result"}>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <Field label="Entry price" required={!missed}>{(id) => <Num id={id} value={t.entryPrice} onChange={(v) => set({ entryPrice: v })} />}</Field>
                 <Field label="Stop loss" required={!missed}>{(id) => <Num id={id} value={t.sl} onChange={(v) => set({ sl: v })} />}</Field>
                 <Field label="TP1" required={!missed}>{(id) => <Num id={id} value={t.tp1} onChange={(v) => set({ tp1: v })} />}</Field>
                 {!missed && <Field label="TP2">{(id) => <Num id={id} value={t.tp2} onChange={(v) => set({ tp2: v })} />}</Field>}
-                {!missed && <Field label="Positions" required>{(id) => <Num id={id} value={t.positions} onChange={(v) => set({ positions: v })} />}</Field>}
-                {!missed && <Field label="Lot size (per position)" required>{(id) => <Num id={id} value={t.lots} onChange={(v) => set({ lots: v })} />}</Field>}
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-panel-2 p-3 text-sm sm:grid-cols-4">
                 <div><div className="text-[11px] text-muted">Planned R:R</div><div className="font-semibold">{d.trade.rPlanned !== undefined ? `1:${d.trade.rPlanned}` : "—"}</div></div>
@@ -345,6 +333,10 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
                 </div>
               ) : (
                 <>
+                  <div className="mt-3">
+                    <span className="label mb-1.5 block">How did it end?</span>
+                    <Segmented label="Status" value={t.status} onChange={(v) => set({ status: v })} options={[{ value: "closed", label: "Closed" }, { value: "open", label: "Still open" }]} />
+                  </div>
                   <div className="mt-3">
                     <span className="label mb-1.5 block">SL moved? <span className="text-loss">*</span></span>
                     <Segmented label="SL moved" value={t.slMoved} onChange={(v) => set({ slMoved: v })} options={[{ value: "no", label: "No" }, { value: "tighter", label: "Yes, tighter" }, { value: "wider", label: "Yes, wider" }]} />
@@ -396,12 +388,6 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
                 </>
               )}
             </Section>
-            <p className="-mt-1 text-sm text-muted">Rules, emotions, rating, screenshots and review go in the <strong className="text-ink">Journal</strong> after you save.</p>
-          </>
-        )}
-
-        {journal && (
-          <>
             <Section id="j-setup" letter="B" title="TOPG setup checklist" aside={<button type="button" className="text-xs text-accent underline" onClick={() => setShowRef(true)}>Reference</button>}>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
@@ -477,9 +463,9 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
             </Section>
 
             <Section id="j-mind" letter="F" title="Psychology">
-              <div className="grid gap-6 md:grid-cols-2">
+              <div>
                 <div>
-                  <SectionLabel icon={<Smile />}>Emotions</SectionLabel>
+                  <SectionLabel icon={<Smile />}>How did you feel?</SectionLabel>
                   <div className="flex flex-col gap-3 rounded-xl bg-panel-2 p-4">
                     {(["Before", "During", "After"] as const).map((when) => {
                       const key = `emotions${when}` as "emotionsBefore" | "emotionsDuring" | "emotionsAfter";
@@ -492,51 +478,11 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
                     })}
                   </div>
                 </div>
-                <div className="flex flex-col gap-4">
-                  <div className="rounded-2xl bg-panel-2 p-5">
-                    <div className="flex items-center justify-between">
-                      <SectionLabel icon={<Star />}>Trade rating</SectionLabel>
-                      <span className="text-lg font-bold text-accent">{t.rating !== undefined ? `${t.rating.toFixed(0)}/10` : "—/10"}</span>
-                    </div>
-                    <input aria-label="Execution rating" type="range" min={1} max={10} value={t.rating ?? 5} onChange={(e) => set({ rating: Number(e.target.value) })} className="rating-range mt-2 w-full" />
-                    <div className="mt-1 flex justify-between text-[11px] text-faint"><span>1</span><span>5</span><span>10</span></div>
-                  </div>
-                  <div className="rounded-2xl bg-panel-2 p-5">
-                    <span className="label mb-2 block">Would you take it again?</span>
-                    <Segmented label="Would take it again" value={t.wouldTakeAgain} onChange={(v) => set({ wouldTakeAgain: v })} options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]} />
-                  </div>
-                  <div className="rounded-2xl bg-panel-2 p-5">
-                    <SectionLabel icon={<Crosshair />}>Risk : Reward</SectionLabel>
-                    <div className="mt-2 flex items-center gap-3">
-                      <span className="grid h-10 w-14 place-items-center rounded-xl bg-bg font-semibold">1</span>
-                      <span className="font-bold text-accent">:</span>
-                      <span className="grid h-10 min-w-14 place-items-center rounded-xl bg-bg px-3 font-semibold tabular-nums">{d.trade.rPlanned ?? "—"}</span>
-                      <span className="ml-auto text-xs text-muted">min 1:{version.minRR}</span>
-                    </div>
-                  </div>
-                </div>
               </div>
             </Section>
 
             <Section id="j-shots" letter="E" title="Screenshots">
               <ScreenshotManager shots={shots} onChange={setShots} afterRequired={closed || missed} />
-            </Section>
-
-            <Section id="j-review" letter="F" title="Review">
-              <div className="grid gap-4 md:grid-cols-3">
-                <div>
-                  <SectionLabel icon={<ClipboardList />}>Pre-trade analysis</SectionLabel>
-                  <textarea aria-label="Pre-trade analysis" rows={5} className="field !min-h-[140px] !border-transparent !bg-panel-2" placeholder="MTF condition, levels marked, plan…" value={t.preAnalysis ?? ""} onChange={(e) => set({ preAnalysis: e.target.value })} />
-                </div>
-                <div>
-                  <SectionLabel icon={<CircleCheck />}>Post-trade review</SectionLabel>
-                  <textarea aria-label="Post-trade review" rows={5} className="field !min-h-[140px] !border-transparent !bg-panel-2" placeholder="What happened? Execution, management…" value={t.postReview ?? ""} onChange={(e) => set({ postReview: e.target.value })} />
-                </div>
-                <div>
-                  <SectionLabel icon={<BookOpen />}>Lessons learned</SectionLabel>
-                  <textarea aria-label="Lessons learned" rows={5} className="field !min-h-[140px] !border-transparent !bg-panel-2" placeholder="Key takeaways to repeat or avoid…" value={t.lessons ?? ""} onChange={(e) => set({ lessons: e.target.value })} />
-                </div>
-              </div>
             </Section>
 
             <Section id="j-mistakes" letter="D" title="Mistakes and tags" aside={<Tag tone={t.mistakes.length ? "loss" : "accent"}>{t.mistakes.length} logged</Tag>}>
@@ -562,17 +508,10 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
 
         <div className="flex justify-end gap-3 pb-4">
           <Button type="button" onClick={onCancel}>Cancel</Button>
-          <Button type="button" variant="primary" onClick={save} disabled={saving}>{saving ? "Saving…" : journal ? "Save journal" : isNew ? "Save trade" : "Save changes"}</Button>
+          <Button type="button" variant="primary" onClick={save} disabled={saving}>{saving ? "Saving…" : journal ? "Save & review →" : isNew ? "Save & journal it →" : "Save changes"}</Button>
         </div>
       </div>
 
-      {!journal && (
-        <aside className="hidden lg:block">
-          <div className="surface scroll-thin sticky top-[112px] max-h-[calc(100vh-8rem)] overflow-y-auto p-5">
-            <ReferencePanel version={version} entryModelId={t.entryModelId} />
-          </div>
-        </aside>
-      )}
       <Modal open={showRef} onClose={() => setShowRef(false)} title="TOPG reference">
         <ReferencePanel version={version} entryModelId={t.entryModelId} />
       </Modal>
