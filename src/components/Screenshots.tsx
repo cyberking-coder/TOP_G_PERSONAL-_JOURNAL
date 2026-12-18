@@ -5,16 +5,55 @@ import { useEffect, useRef, useState } from "react";
 import type { ExtraLabel, Screenshot, ScreenshotSlot } from "@/lib/types";
 import { fetchTradingView, isTradingViewLink, processImage } from "@/lib/images";
 import { EXTRA_LABELS } from "@/lib/seed";
+import { Maximize2 } from "lucide-react";
 import { Button, useBlobUrl } from "./ui";
 
 export type DraftShot = Omit<Screenshot, "tradeId">;
 const MAX_EXTRAS = 6;
 
+/** A thumbnail that opens the full-size image (zoom and pan) when clicked. */
+export function ShotThumb({ shot, alt, className }: { shot: Pick<DraftShot, "image" | "thumb">; alt: string; className?: string }) {
+  const thumb = useBlobUrl(shot.thumb);
+  const full = useBlobUrl(shot.image);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label={`Open ${alt} full screen`}
+        className={clsx("group relative block w-full overflow-hidden rounded-lg border border-line bg-panel-2", className)}>
+        {thumb && <img src={thumb} alt={alt} className="aspect-video w-full object-cover transition group-hover:scale-[1.02]" />}
+        <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-90 group-hover:opacity-100">
+          <Maximize2 className="mr-1 inline h-3 w-3" />View
+        </span>
+      </button>
+      {open && full && <FullScreen url={full} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** Read-only grid of a trade's screenshots, each one opens full size. */
+export function ShotGallery({ shots }: { shots: DraftShot[] }) {
+  const order = { before: 0, after: 1, extra: 2 } as const;
+  const sorted = [...shots].sort((a, b) => order[a.slot] - order[b.slot] || a.sort - b.sort);
+  if (!sorted.length) return <p className="text-sm text-muted">No screenshots on this trade yet.</p>;
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {sorted.map((s) => {
+        const name = s.slot === "before" ? "Before" : s.slot === "after" ? "After" : s.label ?? "Extra";
+        return (
+          <figure key={s.id} className="flex min-w-0 flex-col gap-1">
+            <ShotThumb shot={s} alt={`${name} screenshot`} />
+            <figcaption className="truncate text-xs text-muted"><strong className="text-ink/80">{name}</strong>{s.caption ? ` · ${s.caption}` : ""}</figcaption>
+          </figure>
+        );
+      })}
+    </div>
+  );
+}
+
 function ShotPreview({ shot, onChange, onRemove }: { shot: DraftShot; onChange: (s: DraftShot) => void; onRemove: () => void }) {
-  const url = useBlobUrl(shot.thumb);
   return (
     <div className="flex flex-col gap-1.5">
-      {url && <img src={url} alt={`${shot.slot} screenshot`} className="aspect-video w-full rounded-lg border border-line object-cover" />}
+      <ShotThumb shot={shot} alt={`${shot.slot} screenshot`} />
       {shot.slot === "extra" && (
         <select
           aria-label="Screenshot label"

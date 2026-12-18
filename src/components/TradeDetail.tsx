@@ -10,7 +10,7 @@ import { tradeCode } from "@/lib/factory";
 import { fmtMoney, fmtR } from "@/lib/calc";
 import { gradeSetup, modelLabel } from "@/lib/grading";
 import { durationMinutes, formatDuration, utcIsoToIst } from "@/lib/time";
-import { BeforeAfterViewer } from "./Screenshots";
+import { BeforeAfterViewer, ShotThumb } from "./Screenshots";
 import { NotebookPen, Award, BarChart3, BookOpen, FileDown, Pencil, PencilLine, Scale, Target, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
 import { Button, Coin, ComplianceBadge, Tag, useBlobUrl } from "./ui";
 
@@ -36,10 +36,9 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Extra({ s }: { s: Screenshot }) {
-  const url = useBlobUrl(s.image);
   return (
     <figure>
-      {url && <img src={url} alt={s.label ?? "Extra"} className="rounded-lg border border-line" />}
+      <ShotThumb shot={s} alt={`${s.label ?? "Extra"} screenshot`} />
       <figcaption className="mt-0.5 text-[11px] text-muted">{s.label}{s.caption ? ` · ${s.caption}` : ""}</figcaption>
     </figure>
   );

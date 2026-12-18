@@ -5,13 +5,13 @@ import clsx from "clsx";
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, BookOpen, CircleCheck, CircleX, ClipboardList, Lightbulb, PartyPopper, RefreshCw, Star } from "lucide-react";
+import { ArrowLeft, BookOpen, CircleCheck, CircleX, ClipboardList, Image as ImageIcon, Lightbulb, PartyPopper, RefreshCw, Star } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { repo } from "@/lib/db";
 import { tradeCode } from "@/lib/factory";
 import { analyzeTrade, autoReview } from "@/lib/review";
 import type { StrategyVersion } from "@/lib/types";
-import type { DraftShot } from "@/components/Screenshots";
+import { ShotGallery, type DraftShot } from "@/components/Screenshots";
 import { Stepper } from "@/components/Stepper";
 import { Button, Coin, ComplianceBadge, Empty, GradeChip, Pnl, Segmented, SectionLabel, Tag } from "@/components/ui";
 
@@ -138,6 +138,14 @@ function ReviewInner() {
             ))}
           </div>
         </div>
+      </section>
+
+      {/* Screenshots */}
+      <section className="surface p-5 sm:p-6">
+        <SectionLabel icon={<ImageIcon />} action={<Link href={`/journal?id=${trade.id}#j-shots`} className="text-xs font-medium text-accent">{shots.length ? "Change in Journal" : "Add in Journal"}</Link>}>
+          Your screenshots
+        </SectionLabel>
+        <div className="mt-4"><ShotGallery shots={shots} /></div>
       </section>
 
       {/* Right / wrong */}
