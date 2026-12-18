@@ -2,6 +2,9 @@ import type { StrategyVersion, Trade } from "./types";
 import { deriveSession, istToUtcIso, todayIst, nowIstTime } from "./time";
 
 /** A blank trade with sensible defaults from the blueprint. */
+/** Broker commission per trade, always the same. */
+export const FIXED_COMMISSION = "-0.25";
+
 export function blankTrade(v: StrategyVersion, accountId: string, seq: number, now = new Date()): Trade {
   const date = todayIst(now);
   const time = nowIstTime(now);
@@ -25,6 +28,7 @@ export function blankTrade(v: StrategyVersion, accountId: string, seq: number, n
     gradeOverridden: false,
     positions: String(v.defaultPositions),
     lots: String(v.defaultLot),
+    commission: FIXED_COMMISSION,
     partials: [],
     ruleChecks: [],
     emotionsBefore: [],

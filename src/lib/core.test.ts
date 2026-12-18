@@ -70,6 +70,17 @@ describe("setup grading", () => {
     expect(g.grade).toBe("B");
     expect(g.missingRequired).toEqual(["TJL 2 (A+)"]);
   });
+  it("another setup's level and weight don't count on this setup", () => {
+    const qml = gradeSetup(v, [...REQUIRED, "c-qml"], "m-qml");
+    const withTjl = gradeSetup(v, [...REQUIRED, "c-qml", "c-tjl"], "m-qml");
+    expect(withTjl.score).toBe(qml.score);
+    expect(withTjl.bonusCount).toBe(qml.bonusCount);
+    expect(qml.maxScore).toBeLessThan(v.components.reduce((s, c) => s + c.weight, 0));
+    const tjlW = v.components.find((c) => c.id === "c-tjl")!.weight;
+    const bigger = { ...v, components: v.components.map((c) => (c.id === "c-tjl" ? { ...c, weight: tjlW + 2 } : c)) };
+    expect(gradeSetup(bigger, [...REQUIRED, "c-qml"], "m-qml").maxScore).toBe(qml.maxScore);
+    expect(gradeSetup(bigger, [...REQUIRED, "c-tjl"], "m-tjl").maxScore).toBe(gradeSetup(v, [...REQUIRED, "c-tjl"], "m-tjl").maxScore + 2);
+  });
 });
 
 describe("calculations", () => {
@@ -85,9 +96,15 @@ describe("calculations", () => {
     // 0.06 @ +5 = 30; 0.06 @ +10 = 60; −1.20 −0.30
     expect(calcPnl(t, v)?.toString()).toBe("88.5");
   });
+  it("commission is a cost whether typed as -0.25 or 0.25", () => {
+    const a = calcPnl(trade({ status: "closed", exitPrice: "2660", commission: "-0.25" }), v)?.toString();
+    const b = calcPnl(trade({ status: "closed", exitPrice: "2660", commission: "0.25" }), v)?.toString();
+    expect(a).toBe("119.75");
+    expect(b).toBe(a);
+  });
   it("short trades invert the sign", () => {
     const t = trade({ direction: "short", status: "closed", entryPrice: "2650", exitPrice: "2640", sl: "2655", tp1: "2640" });
-    expect(calcPnl(t, v)?.toString()).toBe("120");
+    expect(calcPnl(t, v)?.toString()).toBe("119.75"); // 120 − 0.25 fixed commission
   });
   it("manual P&L from the broker takes priority", () => {
     const t = trade({ status: "closed", exitPrice: "2660", pnlManual: "117.35" });

@@ -6,11 +6,11 @@ import type { Direction, EntryType, ExitReason, Grade, HtfBias, Rule, RuleResult
 import { useApp } from "@/lib/store";
 import { repo } from "@/lib/db";
 import { deriveTrade, withRiskPct } from "@/lib/derive";
-import { gradeSetup, requiredComponentIds } from "@/lib/grading";
+import { gradeSetup, relevantComponentIds, requiredComponentIds } from "@/lib/grading";
 import { dayOfWeek, deriveSession, durationMinutes, exitIsoFrom, formatDuration, istToUtcIso, utcIsoToIst, OFF_SESSION } from "@/lib/time";
 import { fmtMoney, fmtR } from "@/lib/calc";
 import { EMOTION_TAGS, MISTAKE_TAGS } from "@/lib/seed";
-import { tradeCode } from "@/lib/factory";
+import { FIXED_COMMISSION, tradeCode } from "@/lib/factory";
 import { needsTopgUpgrade } from "@/lib/playbook";
 import Link from "next/link";
 import { Activity, BookOpen, CircleCheck, ClipboardList, Crosshair, Image as ImageIcon, Smile, Star, Tag as TagIcon, X as XIcon, BookMarked } from "lucide-react";
@@ -159,6 +159,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
   const autoSession = deriveSession(entryTime, version.sessions);
   const checks = new Map(d.trade.ruleChecks.map((c) => [c.ruleId, c]));
   const model = version.entryModels.find((m) => m.id === t.entryModelId);
+  const relevant = relevantComponentIds(version, t.entryModelId);
   // Setup and journal checks belong to the Journal page; Add trade only shows trade-entry warnings.
   const journalOnly = version.rules.filter((r) => r.autoCheckKey === "required_components" || r.autoCheckKey === "journal_complete").map((r) => `Rule ${r.number}:`);
   const warnings = mode === "trade" ? d.warnings.filter((w) => !journalOnly.some((p) => w.startsWith(p))) : d.warnings;
@@ -299,7 +300,8 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
                   {(id) => (
                     <select id={id} className="field" value={t.entryModelId ?? ""} onChange={(e) => {
                       const m = version.entryModels.find((x) => x.id === e.target.value);
-                      set({ entryModelId: e.target.value || undefined, componentIds: [...new Set([...t.componentIds, ...(m?.requiredComponentIds ?? [])])] });
+                      const keep = relevantComponentIds(version, e.target.value || undefined);
+                      set({ entryModelId: e.target.value || undefined, componentIds: [...new Set([...t.componentIds.filter((id) => keep.has(id)), ...(m?.requiredComponentIds ?? [])])] });
                     }}>
                       <option value="">Choose…</option>
                       {version.entryModels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -364,7 +366,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
                       <Field label="P&L override ($)" hint={d.calculatedPnl ? `Calculated ${fmtMoney(d.calculatedPnl)}` : "From the broker statement"}>
                         {(id) => <Num id={id} value={t.pnlManual} onChange={(v) => set({ pnlManual: v })} placeholder={d.calculatedPnl} />}
                       </Field>
-                      <Field label="Commission">{(id) => <Num id={id} value={t.commission} onChange={(v) => set({ commission: v })} />}</Field>
+                      <Field label="Commission" hint={`Fixed at ${FIXED_COMMISSION} per trade`}>{(id) => <input id={id} readOnly className="field cursor-not-allowed opacity-80" value={t.commission ?? "0"} />}</Field>
                       <Field label="Swap">{(id) => <Num id={id} value={t.swap} onChange={(v) => set({ swap: v })} />}</Field>
                     </div>
                   )}
@@ -416,8 +418,9 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
               {t.biasTf && ["M1", "M3", "M5", "M15", "M30"].includes(t.biasTf) && <p className="mt-2 text-xs text-warn">The playbook never decides bias below 1H: that&apos;s scalping, not directional trading.</p>}
               <fieldset className="mt-4">
                 <legend className="label mb-2">What was present? (required items marked ●)</legend>
+                {model && <p className="-mt-1 mb-2 text-xs text-muted">Showing the items for {model.name}. Other setups&apos; levels don&apos;t count on this trade.</p>}
                 <div className="grid gap-1.5 sm:grid-cols-2">
-                  {version.components.map((c) => {
+                  {version.components.filter((c) => relevant.has(c.id) || t.componentIds.includes(c.id)).map((c) => {
                     const on = t.componentIds.includes(c.id);
                     const isReq = required.has(c.id);
                     return (

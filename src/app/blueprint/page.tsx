@@ -8,6 +8,7 @@ import { useApp } from "@/lib/store";
 import type { AutoCheckKey, CheckMethod, ComponentType, RuleCategory, Severity, StrategyVersion } from "@/lib/types";
 import { toExampleDataUrl } from "@/lib/images";
 import { needsTopgUpgrade, topgUpgradeSummary, upgradeToTopg } from "@/lib/playbook";
+import { modelsUsing } from "@/lib/grading";
 import Link from "next/link";
 import { todayIst } from "@/lib/time";
 import { Button, Field, SectionLabel, Tag } from "@/components/ui";
@@ -268,7 +269,7 @@ function BlueprintInner() {
         </div>
       </Section>
 
-      <Section id="components" icon={<Puzzle />} title="Components (confluences)" sub="Required items must all be present for a valid setup; Bonus items lift the grade."
+      <Section id="components" icon={<Puzzle />} title="Components (confluences)" sub="Required items must all be present for a valid setup; Bonus items lift the grade. A setup's own level (QML, TJL, DB / DT…) and its weight only count on trades of the entry model that uses it."
         action={<AddBtn onClick={() => set({ components: [...draft.components, { id: newId("c"), name: "New component", description: "", type: "optional", weight: 2 }] })}>Component</AddBtn>}>
         <div className="grid gap-3 lg:grid-cols-2">
           {draft.components.map((c, i) => {
@@ -279,6 +280,12 @@ function BlueprintInner() {
                   <div className="flex items-center gap-2">
                     <Tag tone={TYPE_TONE[c.type]} className="uppercase">{c.type}</Tag>
                     <span className="text-xs text-muted">Weight {c.weight}</span>
+                    {(() => {
+                      const used = modelsUsing(draft, c.id);
+                      return c.type !== "required" && (
+                        <span className="ml-auto truncate text-xs text-muted" title={used.join(", ")}>{used.length ? `Counts only on: ${used.join(", ")}` : "Counts on every setup"}</span>
+                      );
+                    })()}
                   </div>
                   <input aria-label="Component name" className="field font-semibold" value={c.name} onChange={(e) => upd({ name: e.target.value })} />
                   <textarea aria-label="Description" rows={2} className="field" value={c.description} onChange={(e) => upd({ description: e.target.value })} />

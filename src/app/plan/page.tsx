@@ -8,7 +8,7 @@ import { ConfirmationTable, MtfFinder } from "@/components/playbook-tools";
 import { useApp } from "@/lib/store";
 import { blankTrade, PLAN_KEY } from "@/lib/factory";
 import { deriveTrade } from "@/lib/derive";
-import { gradeSetup, requiredComponentIds } from "@/lib/grading";
+import { gradeSetup, relevantComponentIds, requiredComponentIds } from "@/lib/grading";
 import { deriveSession, istToUtcIso, nowIstTime, todayIst } from "@/lib/time";
 import { ArrowRight, Award, CalendarCheck, CircleCheck, CircleDashed, CircleX, Clock, Compass, Crosshair, Puzzle, ShieldCheck, Zap } from "lucide-react";
 import { Button, DirectionToggle, Field, SectionLabel, Segmented, Stat, Tag } from "@/components/ui";
@@ -43,6 +43,7 @@ export default function PlanPage() {
   if (!t || !current || !result) return null;
   const set = (p: Partial<Trade>) => setT({ ...t, ...p });
   const required = new Set(requiredComponentIds(current, t.entryModelId));
+  const relevant = relevantComponentIds(current, t.entryModelId);
   const go = result.fails.length === 0;
   const manualCriticals = current.rules.filter((r) => r.severity === "Critical" && (r.checkMethod === "Manual" || !r.autoCheckKey));
   const today = todayIst();
@@ -109,7 +110,10 @@ export default function PlanPage() {
               </div>
               <Field label="Entry model">
                 {(id) => (
-                  <select id={id} className="field" value={t.entryModelId ?? ""} onChange={(e) => set({ entryModelId: e.target.value || undefined })}>
+                  <select id={id} className="field" value={t.entryModelId ?? ""} onChange={(e) => {
+                    const keep = relevantComponentIds(current, e.target.value || undefined);
+                    set({ entryModelId: e.target.value || undefined, componentIds: t.componentIds.filter((id) => keep.has(id)) });
+                  }}>
                     <option value="">Choose…</option>
                     {current.entryModels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </select>
@@ -127,7 +131,7 @@ export default function PlanPage() {
             <SectionLabel icon={<Puzzle />} action={<Tag tone={result.grade.missingRequired.length ? "loss" : "accent"}>{t.componentIds.length} present</Tag>}>Components present</SectionLabel>
             <p className="-mt-1 mb-4 text-xs text-muted"><span className="text-loss">●</span> Required for this setup</p>
             <div className="grid gap-2.5 sm:grid-cols-2">
-              {current.components.map((c) => {
+              {current.components.filter((c) => relevant.has(c.id) || t.componentIds.includes(c.id)).map((c) => {
                 const on = t.componentIds.includes(c.id);
                 const req = required.has(c.id);
                 return (

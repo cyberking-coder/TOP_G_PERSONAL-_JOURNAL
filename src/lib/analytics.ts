@@ -281,7 +281,7 @@ export function detailedStats(trades: Trade[]) {
     best: res.length ? Math.max(...res.map(p)) : undefined, worst: res.length ? Math.min(...res.map(p)) : undefined,
     maxConsecWins: maxW, maxConsecLosses: maxL, currentWinStreak: w, currentLossStreak: l,
     rrRatio: avg(wins.map(p)) !== undefined && avg(losses.map(p)) ? Math.abs(avg(wins.map(p))! / avg(losses.map(p))!) : undefined,
-    commissions: sum(res.map((t) => Number(t.commission ?? 0))), swap: sum(res.map((t) => Number(t.swap ?? 0))),
+    commissions: sum(res.map((t) => -Math.abs(Number(t.commission ?? 0)))), swap: sum(res.map((t) => Number(t.swap ?? 0))),
     tradingDays: dayPnls.length, winningDays: winDays.length, losingDays: lossDays.length, breakevenDays: dayPnls.length - winDays.length - lossDays.length,
     maxConsecWinDays: maxDW, maxConsecLossDays: maxDL,
     avgDaily: avg(dayPnls.map(([, v]) => v)), avgWinDay: avg(winDays), avgLossDay: avg(lossDays),

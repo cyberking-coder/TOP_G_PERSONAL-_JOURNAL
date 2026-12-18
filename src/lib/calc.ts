@@ -50,7 +50,8 @@ export function calcPnl(t: Trade, v: StrategyVersion): Decimal | undefined {
     remaining = remaining.minus(pl);
   }
   if (remaining.gt(0)) pnl = pnl.plus(x.minus(e).mul(sign).mul(remaining).mul(v.contractSize));
-  pnl = pnl.minus(dec(t.commission) ?? 0).plus(dec(t.swap) ?? 0);
+  // Commission is always a cost, whether typed as 0.25 or -0.25.
+  pnl = pnl.minus((dec(t.commission) ?? new Decimal(0)).abs()).plus(dec(t.swap) ?? 0);
   return pnl.toDecimalPlaces(2);
 }
 
