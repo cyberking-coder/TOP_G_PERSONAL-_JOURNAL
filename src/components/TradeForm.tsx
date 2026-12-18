@@ -14,7 +14,7 @@ import { EMOTION_TAGS, MISTAKE_TAGS } from "@/lib/seed";
 import { FIXED_COMMISSION, tradeCode } from "@/lib/factory";
 import { needsTopgUpgrade } from "@/lib/playbook";
 import Link from "next/link";
-import { Activity, BookOpen, CircleCheck, ClipboardList, Crosshair, Image as ImageIcon, Smile, Star, Tag as TagIcon, X as XIcon, BookMarked } from "lucide-react";
+import { Activity, BookOpen, Check, Zap, CircleCheck, ClipboardList, Crosshair, Image as ImageIcon, Smile, Star, Tag as TagIcon, X as XIcon, BookMarked } from "lucide-react";
 import { Button, Chips, Coin, ComplianceBadge, DirectionToggle, Field, GradeChip, Modal, Pnl, ProgressBar, SectionLabel, Segmented, Tag } from "./ui";
 import { ScreenshotManager, type DraftShot } from "./Screenshots";
 import { ReferencePanel } from "./ReferencePanel";
@@ -49,12 +49,75 @@ const SECTION_ICONS: Record<string, ReactNode> = {
   A: <ClipboardList />, B: <Crosshair />, C: <Activity />, D: <CircleCheck />, E: <ImageIcon />, F: <BookOpen />,
 };
 
-function Section({ id, letter, title, children, aside }: { id: string; letter: string; title: string; children: ReactNode; aside?: ReactNode }) {
+function Section({ id, letter, title, children, aside, n, done, sub }: { id: string; letter: string; title: string; children: ReactNode; aside?: ReactNode; n?: number; done?: boolean; sub?: string }) {
+  if (n === undefined)
+    return (
+      <section id={id} className="surface scroll-mt-40 p-5 sm:p-6">
+        <SectionLabel icon={SECTION_ICONS[letter]} action={aside}>{title}</SectionLabel>
+        <div className="mt-4">{children}</div>
+      </section>
+    );
   return (
-    <section id={id} className="surface scroll-mt-40 p-5 sm:p-6">
-      <SectionLabel icon={SECTION_ICONS[letter]} action={aside}>{title}</SectionLabel>
-      <div className="mt-4">{children}</div>
+    <section id={id} className="surface scroll-mt-40 p-5 sm:p-6" aria-labelledby={`${id}-h`}>
+      <div className="mb-4 flex items-start gap-3">
+        <span className={clsx("grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 text-sm font-bold", done ? "border-accent bg-accent text-accent-ink" : "border-line text-muted")}>
+          {done ? <Check className="h-4 w-4" /> : n}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id={`${id}-h`} className="flex items-center gap-2 text-[17px] font-semibold"><span className="text-muted [&>svg]:h-4 [&>svg]:w-4">{SECTION_ICONS[letter]}</span>{title}</h2>
+          {sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}
+        </div>
+        {aside && <div className="shrink-0">{aside}</div>}
+      </div>
+      {children}
     </section>
+  );
+}
+
+/** Sticky panel beside the journal: overall progress, the six sections and what is still missing. */
+function JournalRail({ pct, sections, missing, saving, onSave, extra }: { pct: number; sections: { id: string; label: string; done: boolean; optional?: boolean; note?: string }[]; missing: string[]; saving: boolean; onSave: () => void; extra?: ReactNode }) {
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  return (
+    <aside className="hidden xl:block">
+      <div className="surface scroll-thin sticky top-[112px] flex max-h-[calc(100vh-8rem)] flex-col gap-4 overflow-y-auto p-5 [&>*]:shrink-0">
+        <div className="flex items-center gap-4">
+          <div className="relative h-[72px] w-[72px] shrink-0">
+            <svg viewBox="0 0 72 72" className="h-[72px] w-[72px] -rotate-90" aria-hidden>
+              <circle cx="36" cy="36" r={r} fill="none" strokeWidth="7" className="stroke-line" />
+              <circle cx="36" cy="36" r={r} fill="none" strokeWidth="7" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} className={clsx("transition-all", pct >= 100 ? "stroke-accent" : "stroke-warn")} />
+            </svg>
+            <span className="absolute inset-0 grid place-items-center text-base font-bold tabular-nums">{pct}%</span>
+          </div>
+          <div>
+            <div className="font-semibold">Journal progress</div>
+            <p className="text-xs text-muted">{sections.filter((x) => x.done && !x.optional).length}/{sections.filter((x) => !x.optional).length} sections done. The review in step 3 adds the rest.</p>
+          </div>
+        </div>
+        <nav aria-label="Journal sections" className="flex flex-col">
+          {sections.map((x, i) => (
+            <a key={x.id} href={`#${x.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-panel-2">
+              <span className={clsx("grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[11px] font-bold", x.done ? "border-accent bg-accent text-accent-ink" : "border-line text-muted")}>
+                {x.done ? <Check className="h-3.5 w-3.5" /> : i + 1}
+              </span>
+              <span className={clsx("flex-1", x.done ? "text-ink" : "text-muted")}>{x.label}</span>
+              {x.note ? <span className="text-xs text-faint">{x.note}</span> : x.optional && !x.done && <span className="text-[11px] text-faint">optional</span>}
+            </a>
+          ))}
+        </nav>
+        {missing.length > 0 && (
+          <div className="rounded-xl border border-warn/25 bg-warn/5 p-3">
+            <div className="label mb-1.5 !text-warn">Still missing</div>
+            <ul className="flex flex-col gap-1 text-xs text-ink/85">
+              {missing.map((m) => <li key={m} className="flex gap-1.5"><span className="text-warn">•</span>{m}</li>)}
+            </ul>
+          </div>
+        )}
+        <Button type="button" variant="primary" className="w-full" onClick={onSave} disabled={saving}>{saving ? "Saving…" : "Save & review →"}</Button>
+        <p className="-mt-2 text-center text-[11px] text-faint">Saves now. You can come back and finish it later.</p>
+        {extra}
+      </div>
+    </aside>
   );
 }
 
@@ -124,9 +187,11 @@ export interface TradeFormProps {
   onCancel: () => void;
   /** Extra header actions (e.g. a link to the other form). */
   headerExtra?: ReactNode;
+  /** Journal mode: extra content at the bottom of the progress panel (e.g. the queue). */
+  railExtra?: ReactNode;
 }
 
-export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCancel, headerExtra }: TradeFormProps) {
+export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCancel, headerExtra, railExtra }: TradeFormProps) {
   const { versions, trades, account, settings, refresh } = useApp();
   const version = versions.get(initial.versionId) as StrategyVersion;
   const [t, setT] = useState<Trade>(initial);
@@ -203,8 +268,31 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
     ? [["j-result", "Result"], ["j-setup", "Setup"], ["j-rules", "Rules"], ["j-mind", "Emotions"], ["j-shots", "Screenshots"], ["j-mistakes", "Mistakes"]]
     : [];
 
+  const afterRequired = closed || missed;
+  const hasEmotions = t.emotionsBefore.length + t.emotionsDuring.length + t.emotionsAfter.length > 0;
+  const shotBefore = shots.some((s) => s.slot === "before");
+  const shotAfter = shots.some((s) => s.slot === "after");
+  const done = {
+    result: missed ? !!t.missedReason?.trim() : !!(t.entryPrice && t.sl && t.tp1 && t.slMoved && (t.status === "open" || (t.exitAtUtc && t.exitPrice && t.exitReason))),
+    setup: !!t.htfBias && grade.missingRequired.length === 0,
+    rules: d.compliance.unmarked === 0 && !d.trade.ruleChecks.some((c) => c.result === "broken" && !c.auto && !c.reason?.trim()),
+    mind: hasEmotions,
+    shots: shotBefore && (shotAfter || !afterRequired),
+    mistakes: t.mistakes.length > 0 || t.tags.length > 0,
+  };
+  const railSections = [
+    { id: "j-result", label: missed ? "Levels & reason" : "Result", done: done.result },
+    { id: "j-setup", label: "Setup checklist", done: done.setup },
+    { id: "j-rules", label: "Rules", done: done.rules, note: d.compliance.unmarked ? `${d.compliance.unmarked} left` : undefined },
+    { id: "j-mind", label: "Emotions", done: done.mind },
+    { id: "j-shots", label: "Screenshots", done: done.shots, note: `${shots.length}` },
+    { id: "j-mistakes", label: "Mistakes & tags", done: done.mistakes, optional: true },
+  ];
+  const STEP3 = new Set(["Post-trade review", "Execution rating"]);
+  const missingItems = d.items.filter((i) => !i.done && !STEP3.has(i.label)).map((i) => i.label);
+
   return (
-    <div className={clsx(!journal && "mx-auto w-full max-w-3xl")}>
+    <div className={clsx(!journal && "mx-auto w-full max-w-3xl", journal && "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]")}>
       <div className="flex min-w-0 flex-col gap-5">
         {(journal || isNew) && <Stepper step={journal ? 2 : 1} tradeId={isNew ? undefined : t.id} />}
         {/* Header */}
@@ -238,7 +326,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
             )}
           </div>
           {steps.length > 0 && (
-            <nav className="mt-3 flex gap-1.5 overflow-x-auto" aria-label="Journal sections">
+            <nav className="mt-3 flex gap-1.5 overflow-x-auto xl:hidden" aria-label="Journal sections (jump to)">
               {steps.map(([id, l]) => (
                 <a key={id} href={`#${id}`} className="whitespace-nowrap rounded-lg border border-line bg-panel px-3 py-1.5 text-xs font-medium text-muted hover:border-accent hover:text-accent">{l}</a>
               ))}
@@ -303,7 +391,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
 
         {journal && (
           <>
-            <Section id="j-result" letter="C" title={missed ? "Levels and why you missed it" : "Result"}>
+            <Section id="j-result" letter="C" n={1} done={done.result} title={missed ? "Levels and why you missed it" : "Result"} sub={missed ? "Where it would have been, and why you didn't take it." : "Prices, how it ended and what it paid."}>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <Field label="Entry price" required={!missed}>{(id) => <Num id={id} value={t.entryPrice} onChange={(v) => set({ entryPrice: v })} />}</Field>
                 <Field label="Stop loss" required={!missed}>{(id) => <Num id={id} value={t.sl} onChange={(v) => set({ sl: v })} />}</Field>
@@ -381,7 +469,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
                 </>
               )}
             </Section>
-            <Section id="j-setup" letter="B" title="TOPG setup checklist" aside={<button type="button" className="text-xs text-accent underline" onClick={() => setShowRef(true)}>Reference</button>}>
+            <Section id="j-setup" letter="B" n={2} done={done.setup} title="TOPG setup checklist" sub="Bias, timeframes and what was really on the chart." aside={<button type="button" className="text-xs font-medium text-accent" onClick={() => setShowRef(true)}>Reference</button>}>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <span className="label mb-1.5 block">HTF bias</span>
@@ -440,7 +528,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
               </div>
             </Section>
 
-            <Section id="j-rules" letter="D" title="Did you follow your rules?" aside={<ComplianceBadge badge={d.trade.badge} pct={d.trade.compliancePct} />}>
+            <Section id="j-rules" letter="D" n={3} done={done.rules} title="Did you follow your rules?" sub="Be honest: a broken rule logged is worth more than a clean-looking journal." aside={<ComplianceBadge badge={d.trade.badge} pct={d.trade.compliancePct} />}>
               <div className="mb-3 flex flex-wrap items-center gap-3">
                 <p className="mr-auto text-xs text-muted">
                   Auto rules are checked for you. Mark the rest Followed or Broken.
@@ -448,23 +536,43 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
                 </p>
                 <Button type="button" size="sm" variant="soft" onClick={markAllFollowed}><CircleCheck />Mark the rest followed</Button>
               </div>
-              <ol className="flex flex-col gap-2">
-                {version.rules.map((r) => (
-                  <RuleRow key={r.id} rule={r} check={checks.get(r.id)} onSet={(res) => setRule(r.id, res)} onReason={(s) => setReason(r.id, s)} onReset={r.autoCheckKey ? () => resetRule(r.id) : undefined} />
-                ))}
-              </ol>
+              {(() => {
+                const isAuto = (r: Rule) => !!r.autoCheckKey && r.checkMethod !== "Manual";
+                const autoRules = version.rules.filter(isAuto);
+                const manualRules = version.rules.filter((r) => !isAuto(r));
+                const autoBroken = autoRules.filter((r) => checks.get(r.id)?.result === "broken").length;
+                const row = (r: Rule) => <RuleRow key={r.id} rule={r} check={checks.get(r.id)} onSet={(res) => setRule(r.id, res)} onReason={(s) => setReason(r.id, s)} onReset={r.autoCheckKey ? () => resetRule(r.id) : undefined} />;
+                return (
+                  <div className="flex flex-col gap-4">
+                    <div>
+                      <div className="label mb-2">Mark these yourself ({manualRules.filter((r) => checks.has(r.id)).length}/{manualRules.length})</div>
+                      <ol className="flex flex-col gap-2">{manualRules.map(row)}</ol>
+                    </div>
+                    {autoRules.length > 0 && (
+                      <details className="group rounded-xl border border-line bg-panel-2/40" open={autoBroken > 0}>
+                        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm">
+                          <Zap className="h-4 w-4 text-accent" />
+                          <span className="font-medium">Checked for you</span>
+                          <span className="text-xs text-muted">{autoRules.length} rules · from time, session and today&apos;s trades</span>
+                          {autoBroken > 0 ? <Tag tone="loss" className="ml-auto">{autoBroken} broken</Tag> : <Tag tone="accent" className="ml-auto">All followed</Tag>}
+                        </summary>
+                        <ol className="flex flex-col gap-2 border-t border-line p-3">{autoRules.map(row)}</ol>
+                      </details>
+                    )}
+                  </div>
+                );
+              })()}
             </Section>
 
-            <Section id="j-mind" letter="F" title="Psychology">
+            <Section id="j-mind" letter="F" n={4} done={done.mind} title="Psychology" sub="Tap how you felt before, during and after the trade.">
               <div>
                 <div>
-                  <SectionLabel icon={<Smile />}>How did you feel?</SectionLabel>
-                  <div className="flex flex-col gap-3 rounded-xl bg-panel-2 p-4">
+                  <div className="grid gap-3 lg:grid-cols-3">
                     {(["Before", "During", "After"] as const).map((when) => {
                       const key = `emotions${when}` as "emotionsBefore" | "emotionsDuring" | "emotionsAfter";
                       return (
-                        <div key={when}>
-                          <span className="mb-1.5 block text-xs text-muted">{when}</span>
+                        <div key={when} className="min-w-0 rounded-xl border border-line bg-panel-2 p-4">
+                          <span className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><Smile className="h-3.5 w-3.5" />{when}{t[key].length > 0 && <span className="ml-auto font-normal normal-case text-accent">{t[key].length} picked</span>}</span>
                           <Chips label={`Emotions ${when}`} options={EMOTION_TAGS} value={t[key]} onChange={(v) => set({ [key]: v })} allowCustom />
                         </div>
                       );
@@ -474,11 +582,11 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
               </div>
             </Section>
 
-            <Section id="j-shots" letter="E" title="Screenshots">
-              <ScreenshotManager shots={shots} onChange={setShots} afterRequired={closed || missed} />
+            <Section id="j-shots" letter="E" n={5} done={done.shots} title="Screenshots" sub={afterRequired ? "Before (the setup at entry) and After (the outcome) are both needed." : "Before is needed now; add After once the trade is closed."} aside={<Tag tone={done.shots ? "accent" : "warn"}>{shots.length} added</Tag>}>
+              <ScreenshotManager shots={shots} onChange={setShots} afterRequired={afterRequired} />
             </Section>
 
-            <Section id="j-mistakes" letter="D" title="Mistakes and tags" aside={<Tag tone={t.mistakes.length ? "loss" : "accent"}>{t.mistakes.length} logged</Tag>}>
+            <Section id="j-mistakes" letter="D" n={6} done={done.mistakes} title="Mistakes and tags" sub="Optional. Tick anything that went wrong; it feeds the Analysis page." aside={<Tag tone={t.mistakes.length ? "loss" : "accent"}>{t.mistakes.length} logged</Tag>}>
               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {[...new Set([...MISTAKE_TAGS, ...t.mistakes])].map((m) => {
                   const on = t.mistakes.includes(m);
@@ -504,6 +612,8 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
           <Button type="button" variant="primary" onClick={save} disabled={saving}>{saving ? "Saving…" : journal ? "Save & review →" : isNew ? "Save & journal it →" : "Save changes"}</Button>
         </div>
       </div>
+
+      {journal && <JournalRail pct={d.trade.completenessPct} sections={railSections} missing={missingItems} saving={saving} onSave={save} extra={railExtra} />}
 
       <Modal open={showRef} onClose={() => setShowRef(false)} title="TOPG reference">
         <ReferencePanel version={version} entryModelId={t.entryModelId} />
