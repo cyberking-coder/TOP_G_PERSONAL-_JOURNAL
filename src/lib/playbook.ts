@@ -376,7 +376,12 @@ export function mtfCondition(d: Bias, h4: Bias, h1: Bias): MtfAdvice {
 // ── Upgrade an older blueprint to the TOPG playbook ─────────────────────────
 
 /** Items from the first draft (SMT divergence, Fib levels) that aren't part of TOPG. */
-const RETIRED = new Set(["c-smt", "c-fib05", "c-fib15", "c-2cr", "m-smt-qml", "m-smt-dtdb", "m-smt-tjl", "m-2cr", "pb-r-bias"]);
+const RETIRED = new Set([
+  "c-smt", "c-fib05", "c-fib15", "c-2cr", "pb-r-bias",
+  // Entry models replaced by the trader's own list (TJL, QML, DT, DB, M15 A+ …).
+  "m-smt-qml", "m-smt-dtdb", "m-smt-tjl", "m-2cr",
+  "pb-m-app", "pb-m-rbs", "pb-m-dtdb", "pb-m-tjl2", "pb-m-sd", "pb-m-iss", "pb-m-dchoch", "pb-m-engulf",
+]);
 const NOT_TOPG = /\bSMT\b|\bfib\b|placeholder/i;
 /** The trader's own daily, session and risk rules: never replaced. */
 const OWN_RULES = new Set(["r1", "r3", "r4", "r6", "r8", "r10"]);

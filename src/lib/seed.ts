@@ -38,14 +38,17 @@ export const TOPG_COMPONENTS: StrategyComponent[] = [
 ];
 
 export const TOPG_MODELS: EntryModel[] = [
-  { id: "pb-m-app", name: "CHOCH → A++ (QML)", description: "After a confirmed CHOCH, enter at the A++ / QML level (smallest SL, best setup) on LTF confirmation.", requiredComponentIds: ["pb-choch", "c-qml"] },
-  { id: "pb-m-rbs", name: "CHOCH → RBS / SBR", description: "After a confirmed CHOCH, enter at the RBS (buys) or SBR (sells) level on LTF confirmation.", requiredComponentIds: ["pb-choch", "pb-rbs"] },
-  { id: "pb-m-dtdb", name: "CHOCH → DB / DT", description: "After a confirmed CHOCH, enter at the double bottom (buys) or double top (sells) level on LTF confirmation.", requiredComponentIds: ["pb-choch", "c-dtdb"] },
-  { id: "pb-m-tjl2", name: "TJL 2 (A+)", description: "Once a new high or low is confirmed, enter at TJL 2 (the last support / resistance) on LTF confirmation.", requiredComponentIds: ["c-tjl"] },
-  { id: "pb-m-sd", name: "Supply / demand", description: "Enter at a pending supply or demand zone on the confirmation from the table.", requiredComponentIds: ["pb-sd"] },
-  { id: "pb-m-iss", name: "ISS levels 3–4", description: "After a 5-wave CHOCH inside the last impulse, enter from the level 3–4 wick.", requiredComponentIds: ["pb-iss"] },
-  { id: "pb-m-dchoch", name: "Double CHOCH level", description: "After a double CHOCH, mark one more level and trade every level in the new direction. Low probability (20–30%).", requiredComponentIds: ["pb-dchoch"] },
-  { id: "pb-m-engulf", name: "Engulfing retracement (4H / D)", description: "Continuation after a big engulfing retracement candle. 4H and Daily only; low probability (20–30%).", requiredComponentIds: ["pb-engulf"] },
+  { id: "m-tjl", name: "TJL", description: "Entry at TJL 2, the last support / resistance once a new high or low is confirmed, on LTF confirmation.", requiredComponentIds: ["c-tjl"] },
+  { id: "m-qml", name: "QML", description: "Entry at the QML (A++) level after a confirmed CHOCH: the smallest SL.", requiredComponentIds: ["c-qml"] },
+  { id: "m-dt", name: "DT", description: "Double top level after a bearish CHOCH (sells).", requiredComponentIds: ["c-dtdb"] },
+  { id: "m-db", name: "DB", description: "Double bottom level after a bullish CHOCH (buys).", requiredComponentIds: ["c-dtdb"] },
+  { id: "m-m15a", name: "M15 A+", description: "A+ setup at a 15-minute level, confirmed on the 1-minute.", requiredComponentIds: [] },
+  { id: "m-exta", name: "EXT A+", description: "A+ setup at the EXT level.", requiredComponentIds: [] },
+  { id: "m-m15", name: "M15", description: "Entry at a 15-minute level, confirmed on the 1-minute.", requiredComponentIds: [] },
+  { id: "m-m5", name: "M5", description: "Entry at a 5-minute level.", requiredComponentIds: [] },
+  { id: "m-m5a", name: "M5 A+", description: "A+ setup at a 5-minute level.", requiredComponentIds: [] },
+  { id: "m-iss4a", name: "ISS L4 A+", description: "Internal structure shift: A+ entry from the level 4 wick inside the last impulse.", requiredComponentIds: ["pb-iss"] },
+  { id: "m-h1a", name: "H1 A+", description: "A+ setup at a 1-hour level, confirmed on the 5-minute.", requiredComponentIds: [] },
 ];
 
 export const TOPG_RULES: Rule[] = [

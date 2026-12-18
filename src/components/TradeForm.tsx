@@ -11,6 +11,8 @@ import { dayOfWeek, deriveSession, durationMinutes, exitIsoFrom, formatDuration,
 import { fmtMoney, fmtR } from "@/lib/calc";
 import { EMOTION_TAGS, MISTAKE_TAGS } from "@/lib/seed";
 import { tradeCode } from "@/lib/factory";
+import { needsTopgUpgrade } from "@/lib/playbook";
+import Link from "next/link";
 import { Activity, BookOpen, CircleCheck, ClipboardList, Crosshair, Image as ImageIcon, Smile, Star, Tag as TagIcon, X as XIcon, BookMarked } from "lucide-react";
 import { Button, Chips, Coin, ComplianceBadge, DirectionToggle, Field, GradeChip, Modal, Pnl, ProgressBar, SectionLabel, Segmented, Tag } from "./ui";
 import { ScreenshotManager, type DraftShot } from "./Screenshots";
@@ -304,6 +306,11 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
                     </select>
                   )}
                 </Field>
+                {isNew && needsTopgUpgrade(version) && (
+                  <p role="status" className="rounded-xl border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn sm:col-span-2">
+                    Your blueprint still has the old entry models. Open <Link href="/blueprint" className="font-semibold underline">Blueprint</Link>, click &quot;Rebuild as TOPG&quot; and save to get TJL, QML, DT, DB, M15 A+, EXT A+, M15, M5, M5 A+, ISS L4 A+ and H1 A+.
+                  </p>
+                )}
                 <div>
                   <span className="label mb-1.5 block">HTF bias</span>
                   <Segmented<HtfBias> label="HTF bias" value={t.htfBias} onChange={(v) => set({ htfBias: v })} options={[{ value: "bullish", label: "Bullish" }, { value: "bearish", label: "Bearish" }, { value: "range", label: "Range" }]} />

@@ -172,7 +172,7 @@ function BlueprintInner() {
 
   const pbCount = needsTopgUpgrade(draft) ? 1 : 0;
   const up = topgUpgradeSummary(draft);
-  const pbSummary = `adds ${up.added} playbook item${up.added === 1 ? "" : "s"} and removes ${up.removed} that aren't TOPG (SMT divergence, Fib levels)`;
+  const pbSummary = `adds ${up.added} playbook item${up.added === 1 ? "" : "s"} and removes ${up.removed} that aren't in your TOPG list (SMT divergence, Fib levels, old entry models)`;
   const loadPlaybook = () => {
     set(upgradeToTopg(draft));
     setSaved(`Rebuilt around the TOPG playbook: ${pbSummary}. Your daily, session and risk rules are unchanged. Review, then save as v${nextVersion}.`);

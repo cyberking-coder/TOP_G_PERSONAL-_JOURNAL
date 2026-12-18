@@ -23,7 +23,7 @@ function trade(over: Partial<Trade> & { time?: string } = {}, seq = 1): Trade {
     date,
     entryAtUtc: istToUtcIso(date, time),
     session: deriveSession(time, v.sessions),
-    entryModelId: "pb-m-tjl2",
+    entryModelId: "m-tjl",
     componentIds: [...REQUIRED, "c-tjl"],
     entryPrice: "2650",
     sl: "2645",
@@ -66,7 +66,7 @@ describe("setup grading", () => {
     expect(gradeSetup(v, REQUIRED.slice(2)).grade).toBe("C"); // two required missing
   });
   it("components required by the entry model count as required", () => {
-    const g = gradeSetup(v, REQUIRED, "pb-m-tjl2");
+    const g = gradeSetup(v, REQUIRED, "m-tjl");
     expect(g.grade).toBe("B");
     expect(g.missingRequired).toEqual(["TJL 2 (A+)"]);
   });
@@ -255,6 +255,11 @@ describe("TOPG upgrade", () => {
     expect(all).not.toMatch(/SMT|Fib/);
     expect(next.components.some((c) => c.id === "c-smt" || c.id === "c-fib05")).toBe(false);
     expect(next.entryModels.some((m) => m.id === "m-smt-qml")).toBe(false);
+  });
+  it("uses the trader's entry model list, in order", () => {
+    expect(next.entryModels.slice(0, 11).map((m) => m.name)).toEqual(["TJL", "QML", "DT", "DB", "M15 A+", "EXT A+", "M15", "M5", "M5 A+", "ISS L4 A+", "H1 A+"]);
+    const fromPrev = upgradeToTopg({ ...next, entryModels: [{ id: "pb-m-app", name: "CHOCH → A++ (QML)", description: "", requiredComponentIds: [] }] });
+    expect(fromPrev.entryModels.map((m) => m.id)).toEqual(TOPG_MODELS.map((m) => m.id));
   });
   it("adds the playbook and is idempotent", () => {
     expect(next.components.map((c) => c.id)).toEqual(expect.arrayContaining(TOPG_COMPONENTS.map((c) => c.id)));

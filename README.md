@@ -121,8 +121,7 @@ The default blueprint follows the TopG-Forex playbook only (no SMT or Fib items)
   confirmation are Required. CHOCH, A++ level (QML), TJL 2, DB / DT, supply &
   demand and ISS levels are Bonus. RBS / SBR, engulfing and double CHOCH are Optional.
   An entry model's own components also count as Required for that trade.
-- **Entry models:** CHOCH → A++ (QML), CHOCH → RBS / SBR, CHOCH → DB / DT, TJL 2 (A+),
-  supply & demand, ISS, double CHOCH, engulfing retracement.
+- **Entry models:** TJL, QML, DT, DB, M15 A+, EXT A+, M15, M5, M5 A+, ISS L4 A+, H1 A+.
 - **Your own rules come first:** max 2 trades a day and none after the first win;
   London stays blocked.
 - **Older accounts** that still have SMT / Fib items: Blueprint → "Rebuild as TOPG",
