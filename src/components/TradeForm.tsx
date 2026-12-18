@@ -6,7 +6,8 @@ import type { Direction, EntryType, ExitReason, Grade, HtfBias, Rule, RuleResult
 import { useApp } from "@/lib/store";
 import { repo } from "@/lib/db";
 import { deriveTrade, withRiskPct } from "@/lib/derive";
-import { gradeSetup, relevantComponentIds, requiredComponentIds } from "@/lib/grading";
+import { componentsForModels, gradeSetup, modelLabel, relevantComponentIds, requiredComponentIds } from "@/lib/grading";
+import { ModelPicker } from "./ModelPicker";
 import { dayOfWeek, deriveSession, durationMinutes, exitIsoFrom, formatDuration, istToUtcIso, utcIsoToIst, OFF_SESSION } from "@/lib/time";
 import { fmtMoney, fmtR } from "@/lib/calc";
 import { EMOTION_TAGS, MISTAKE_TAGS } from "@/lib/seed";
@@ -159,7 +160,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
   const closed = !missed && t.status === "closed";
   const autoSession = deriveSession(entryTime, version.sessions);
   const checks = new Map(d.trade.ruleChecks.map((c) => [c.ruleId, c]));
-  const model = version.entryModels.find((m) => m.id === t.entryModelId);
+  const modelName = modelLabel(version, t.entryModelId);
   const relevant = relevantComponentIds(version, t.entryModelId);
   // Setup and journal checks belong to the Journal page; Add trade only shows trade-entry warnings.
   // "Journal every trade" is what these steps do, so it never shows as a warning here.
@@ -179,7 +180,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
   const save = async () => {
     setError(undefined);
     if (!t.date || !/^\d{2}:\d{2}$/.test(entryTime)) return setError("Date and entry time are required.");
-    if (!journal && !t.entryModelId) return setError("Choose the entry model you traded.");
+    if (!journal && !t.entryModelId) return setError("Choose the entry model you traded (one or a combination).");
     if (d.trade.ruleChecks.some((c) => c.result === "broken" && !c.auto && !c.reason?.trim()))
       return setError("Add a one-line reason for each rule you marked Broken.");
     setSaving(true);
@@ -217,7 +218,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
             <span className={clsx("font-semibold capitalize", t.direction === "long" ? "text-accent" : "text-loss")}>{t.direction}</span>
-            <span>•</span><span>{model?.name ?? "No entry model"}</span>
+            <span>•</span><span>{modelName ?? "No entry model"}</span>
             {journal && <><span>•</span><span>Entry <strong className="font-semibold text-ink">{t.entryPrice || "—"}</strong></span></>}
             <span>•</span><span>{t.date} {entryTime} · {t.session}</span>
             <span>•</span><span>{code} · {version.strategyName} v{version.version}</span>
@@ -280,18 +281,10 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
                   </select>
                 )}
               </Field>
-              <Field label="Entry model (strategy)" required>
-                {(id) => (
-                  <select id={id} className="field" value={t.entryModelId ?? ""} onChange={(e) => {
-                    const m = version.entryModels.find((x) => x.id === e.target.value);
-                    const keep = relevantComponentIds(version, e.target.value || undefined);
-                    set({ entryModelId: e.target.value || undefined, componentIds: [...new Set([...t.componentIds.filter((id) => keep.has(id)), ...(m?.requiredComponentIds ?? [])])] });
-                  }}>
-                    <option value="">Choose…</option>
-                    {version.entryModels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                  </select>
-                )}
-              </Field>
+<div className="sm:col-span-2">
+                <ModelPicker version={version} value={t.entryModelId} required invalid={error?.startsWith("Choose the entry model")}
+                  onChange={(next) => set({ entryModelId: next, componentIds: componentsForModels(version, t.componentIds, next) })} />
+              </div>
               <Field label="Lot size (per position)" required hint={`${t.positions ?? version.defaultPositions} positions · plan ${version.defaultLot} lots`}>
                 {(id) => <Num id={id} value={t.lots} onChange={(v) => set({ lots: v })} />}
               </Field>
@@ -404,7 +397,7 @@ export function TradeForm({ initial, initialShots, isNew, mode, onSaved, onCance
               {t.biasTf && ["M1", "M3", "M5", "M15", "M30"].includes(t.biasTf) && <p className="mt-2 text-xs text-warn">The playbook never decides bias below 1H: that&apos;s scalping, not directional trading.</p>}
               <fieldset className="mt-4">
                 <legend className="label mb-2">What was present? (required items marked ●)</legend>
-                {model && <p className="-mt-1 mb-2 text-xs text-muted">Showing the items for {model.name}. Other setups&apos; levels don&apos;t count on this trade.</p>}
+                {modelName && <p className="-mt-1 mb-2 text-xs text-muted">Showing the items for {modelName}. Other setups&apos; levels don&apos;t count on this trade.</p>}
                 <div className="grid gap-1.5 sm:grid-cols-2">
                   {version.components.filter((c) => relevant.has(c.id) || t.componentIds.includes(c.id)).map((c) => {
                     const on = t.componentIds.includes(c.id);

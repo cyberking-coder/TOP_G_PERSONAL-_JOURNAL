@@ -1,5 +1,6 @@
 "use client";
 
+import { modelLabel } from "@/lib/grading";
 import clsx from "clsx";
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -68,8 +69,7 @@ function ReviewInner() {
   if (!analysis || !auto || !form || !shots) return null;
 
   const pending = trades.filter((t) => t.completenessPct < 100 && t.id !== id).sort((a, b) => b.entryAtUtc.localeCompare(a.entryAtUtc));
-  const model = version.entryModels.find((m) => m.id === trade.entryModelId);
-
+  
   const finish = async () => {
     setSaving(true);
     setError(undefined);
@@ -117,7 +117,7 @@ function ReviewInner() {
         <Tag tone={trade.direction === "long" ? "accent" : "loss"} className="uppercase">{trade.direction}</Tag>
         {trade.entryType !== "missed" && trade.status === "closed" && <Pnl value={trade.pnl} currency={account?.currency} className="!text-xl !font-bold" />}
         <ComplianceBadge badge={trade.badge} pct={trade.compliancePct} />
-        <span className="text-sm text-muted">{tradeCode(trade.seq)} · {model?.name ?? "No model"} · {trade.date} · {trade.session}</span>
+        <span className="text-sm text-muted">{tradeCode(trade.seq)} · {modelLabel(version, trade.entryModelId) ?? "No model"} · {trade.date} · {trade.session}</span>
       </div>
 
       {/* Score */}

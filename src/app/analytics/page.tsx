@@ -1,5 +1,6 @@
 "use client";
 
+import { modelLabel } from "@/lib/grading";
 import clsx from "clsx";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Activity, ArrowLeftRight, Award, Brain, Building2, CalendarDays, CheckCircle2, CircleCheck, ClipboardList, Compass, Globe, HeartPulse, Landmark, Lightbulb, ListChecks, ShieldCheck, Sparkles, Star, Sunrise, Target, ThumbsUp, TrendingDown, TrendingUp, TriangleAlert, Trophy, X } from "lucide-react";
@@ -118,7 +119,7 @@ export default function AnalyticsPage() {
   const dayTrades = day ? scoped.filter((t) => t.date === day) : [];
   const pf = s.profitFactor;
   const withMissed = trades.filter((t) => !start || t.date >= start);
-  const modelOf = (t: Trade) => versions.get(t.versionId)?.entryModels.find((m) => m.id === t.entryModelId)?.name;
+  const modelOf = (t: Trade) => modelLabel(versions.get(t.versionId), t.entryModelId);
   const models = A.groupBy(scoped, (t) => modelOf(t) ?? "No model").sort((a, b) => b.totalPnl - a.totalPnl);
   const avgScore = (ts: Trade[]) => { const r = ts.filter((t) => t.rating !== undefined); return r.length ? r.reduce((a, t) => a + t.rating!, 0) / r.length : undefined; };
   const scoreAll = avgScore(scoped);

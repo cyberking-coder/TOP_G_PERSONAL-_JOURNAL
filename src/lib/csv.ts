@@ -1,3 +1,4 @@
+import { modelLabel } from "./grading";
 import type { StrategyVersion, Trade } from "./types";
 import { tradeCode } from "./factory";
 import { utcIsoToIst, dayOfWeek } from "./time";
@@ -32,7 +33,7 @@ export function tradesToCsv(trades: Trade[], versions: Map<string, StrategyVersi
     return [
       tradeCode(t.seq), t.seq, v?.version, t.entryType, t.status, t.date, dayOfWeek(t.date), utcIsoToIst(t.entryAtUtc).time,
       t.exitAtUtc ? utcIsoToIst(t.exitAtUtc).time : "", t.entryAtUtc, t.exitAtUtc, t.session, t.sessionOverridden, t.instrument,
-      t.direction, v?.entryModels.find((m) => m.id === t.entryModelId)?.name, t.htfBias, t.biasTf, t.entryTf,
+      t.direction, modelLabel(v, t.entryModelId), t.htfBias, t.biasTf, t.entryTf,
       t.componentIds.map((id) => v?.components.find((c) => c.id === id)?.name ?? id), t.setupGrade, t.gradeOverridden,
       t.setupNotes, t.entryPrice, t.positions, t.lots, t.sl, t.tp1, t.tp2, t.slMoved, t.exitPrice, t.exitReason,
       t.partials.map((p) => `${p.lots}@${p.price} ${p.time}`), t.pnl, t.pnlManual, t.commission, t.swap, t.points, t.rPlanned,

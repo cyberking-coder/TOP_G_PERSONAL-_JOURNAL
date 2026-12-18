@@ -5,7 +5,7 @@ import { analyzeTrade, autoReview } from "./review";
 import { afterFirstWin, byBias, insights, rDistribution } from "./insights";
 import { blankTrade } from "./factory";
 import { deriveSession, istToUtcIso, utcIsoToIst, exitIsoFrom, OFF_SESSION } from "./time";
-import { gradeSetup } from "./grading";
+import { componentsForModels, gradeSetup, modelIds, modelLabel, toggleModel } from "./grading";
 import { calcPnl, finalPnl, plannedRR, riskAmount } from "./calc";
 import { compliance } from "./rules";
 import { deriveTrade } from "./derive";
@@ -82,6 +82,21 @@ describe("setup grading", () => {
     const bigger = { ...v, components: v.components.map((c) => (c.id === "c-tjl" ? { ...c, weight: tjlW + 2 } : c)) };
     expect(gradeSetup(bigger, [...REQUIRED, "c-qml"], "m-qml").maxScore).toBe(qml.maxScore);
     expect(gradeSetup(bigger, [...REQUIRED, "c-tjl"], "m-tjl").maxScore).toBe(gradeSetup(v, [...REQUIRED, "c-tjl"], "m-tjl").maxScore + 2);
+  });
+  it("entry models can be combined (QML + TJL needs both levels)", () => {
+    let id = toggleModel(v, undefined, "m-tjl");
+    id = toggleModel(v, id, "m-qml");
+    expect(modelIds(id)).toEqual(["m-tjl", "m-qml"]);
+    expect(modelLabel(v, id)).toBe("TJL + QML");
+    expect(gradeSetup(v, [...REQUIRED, "c-tjl"], id).missingRequired).toEqual(["A++ level (QML)"]);
+    const both = gradeSetup(v, [...REQUIRED, "c-tjl", "c-qml"], id);
+    expect(both.missingRequired).toEqual([]);
+    expect(both.score).toBeGreaterThan(gradeSetup(v, [...REQUIRED, "c-qml"], "m-qml").score);
+    expect(componentsForModels(v, [...REQUIRED, "c-dtdb"], id).sort()).toEqual([...REQUIRED, "c-qml", "c-tjl"].sort());
+    expect(toggleModel(v, toggleModel(v, id, "m-qml"), "m-tjl")).toBeUndefined();
+    const t = trade({ entryModelId: "m-qml+m-m15a", componentIds: [...REQUIRED, "c-qml"] });
+    expect(analyzeTrade(t, v).wrong.some((w) => /entry model/i.test(w.text))).toBe(false);
+    expect(autoReview(t, v).preAnalysis).toContain("QML + M15 A+");
   });
 });
 

@@ -122,6 +122,12 @@ The default blueprint follows the TopG-Forex playbook only (no SMT or Fib items)
   demand and ISS levels are Bonus. RBS / SBR, engulfing and double CHOCH are Optional.
   An entry model's own components also count as Required for that trade.
 - **Entry models:** TJL, QML, DT, DB, M15 A+, EXT A+, M15, M5, M5 A+, ISS L4 A+, H1 A+.
+  A trade or plan can combine several (e.g. QML + M15 A+): every chosen model's
+  components count, and Analysis groups the combination as its own setup. In
+  cloud mode this needs `supabase/migrations/0004_model_combos.sql` (run it once
+  in the Supabase SQL editor).
+- **Daily Plan:** four steps (market, setup, checklist, critical rules) with a live
+  GO / NO-GO verdict. The plan is kept for the day and carries into Add trade.
 - **Your own rules come first:** max 2 trades a day and none after the first win;
   London stays blocked.
 - **Older accounts** that still have SMT / Fib items are upgraded automatically to a new

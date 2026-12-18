@@ -1,5 +1,6 @@
 "use client";
 
+import { modelLabel } from "@/lib/grading";
 import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -147,7 +148,7 @@ export default function Dashboard() {
   const streak = A.streaks(trades);
   const target = settings?.challengeTarget ?? 20;
   const currency = account?.currency;
-  const modelName = (id?: string, vid?: string) => versions.get(vid ?? "")?.entryModels.find((m) => m.id === id)?.name ?? "No model";
+  const modelName = (id?: string, vid?: string) => modelLabel(versions.get(vid ?? ""), id) ?? "No model";
   const curve = A.dailyCumulative(trades, start, today);
   const days = A.byDay(trades);
   const recent = [...trades].sort((a, b) => b.entryAtUtc.localeCompare(a.entryAtUtc)).slice(0, 5);

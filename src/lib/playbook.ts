@@ -1,5 +1,6 @@
 import type { StrategyVersion, Trade } from "./types";
 import { TOPG_COMPONENTS, TOPG_DESCRIPTION, TOPG_MODELS, TOPG_RULES, TOPG_SL_RULE, TOPG_TP_RULE } from "./seed";
+import { joinModelIds, modelIds } from "./grading";
 
 // Notes from the "TopG Forex" course PDF (Trader Mindspace, lectures 1–10).
 // The Smart Money Concepts lecture (6th: FVG / IPDA, tap & go, order blocks,
@@ -455,18 +456,22 @@ export function topgUpgradeSummary(v: StrategyVersion) {
  * components and rule marks that exist in both versions are kept.
  */
 export function moveTradeToVersion(t: Trade, from: StrategyVersion, to: StrategyVersion): Trade {
-  const oldName = from.entryModels.find((m) => m.id === t.entryModelId)?.name ?? "";
   const byName = (n: string) => to.entryModels.find((m) => m.name === n);
-  let model = to.entryModels.find((m) => m.id === t.entryModelId);
-  if (!model && /double top|double bottom|\bD[BT]\b/i.test(oldName)) model = byName(t.direction === "short" ? "DT" : "DB");
-  if (!model) model = to.entryModels.find((m) => new RegExp(`\\b${m.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(oldName));
+  const mapOne = (id: string) => {
+    const oldName = from.entryModels.find((m) => m.id === id)?.name ?? "";
+    let model = to.entryModels.find((m) => m.id === id);
+    if (!model && /double top|double bottom|\bD[BT]\b/i.test(oldName)) model = byName(t.direction === "short" ? "DT" : "DB");
+    if (!model) model = to.entryModels.find((m) => new RegExp(`\\b${m.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(oldName));
+    return model;
+  };
+  const models = modelIds(t.entryModelId).map(mapOne).filter((m): m is NonNullable<typeof m> => !!m);
   const ids = new Set(to.components.map((c) => c.id));
   const rules = new Set(to.rules.map((r) => r.id));
   return {
     ...t,
     versionId: to.id,
-    entryModelId: model?.id,
-    componentIds: [...new Set([...t.componentIds.filter((id) => ids.has(id)), ...(model?.requiredComponentIds ?? [])])],
+    entryModelId: joinModelIds(models.map((m) => m.id)),
+    componentIds: [...new Set([...t.componentIds.filter((id) => ids.has(id)), ...models.flatMap((m) => m.requiredComponentIds)])],
     ruleChecks: t.ruleChecks.filter((c) => rules.has(c.ruleId)),
     gradeOverridden: false,
   };

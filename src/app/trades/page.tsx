@@ -1,5 +1,6 @@
 "use client";
 
+import { modelIds, modelLabel } from "@/lib/grading";
 import clsx from "clsx";
 import Link from "next/link";
 import { Fragment, Suspense, useEffect, useMemo, useState } from "react";
@@ -73,7 +74,7 @@ function TradesInner() {
       if (start && t.date < start) return false;
       if (end && t.date > end) return false;
       if (f.session && t.session !== f.session) return false;
-      if (f.model && t.entryModelId !== f.model) return false;
+      if (f.model && !modelIds(t.entryModelId).includes(f.model)) return false;
       if (f.direction && t.direction !== f.direction) return false;
       if (f.outcome && outcome(t) !== f.outcome) return false;
       if (f.badge && t.badge !== (f.badge as Badge)) return false;
@@ -137,7 +138,7 @@ function TradesInner() {
   const wins = filtered.filter((t) => Number(t.pnl ?? 0) > 0 && t.entryType !== "missed" && t.status === "closed").length;
   const losses = filtered.filter((t) => Number(t.pnl ?? 0) < 0 && t.entryType !== "missed" && t.status === "closed").length;
   const num = (v?: string) => (v ? Number(v).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "—");
-  const modelOf = (t: Trade) => versions.get(t.versionId)?.entryModels.find((m) => m.id === t.entryModelId)?.name;
+  const modelOf = (t: Trade) => modelLabel(versions.get(t.versionId), t.entryModelId);
   const JournalPill = ({ t }: { t: Trade }) => (
     <Link href={`/journal?id=${t.id}`} onClick={(e) => e.stopPropagation()}
       className={clsx("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition", t.completenessPct >= 100 ? "border-accent/30 bg-accent/10 text-accent hover:bg-accent/15" : "border-warn/30 bg-warn/10 text-warn hover:bg-warn/15")}>

@@ -8,7 +8,7 @@ import { repo } from "@/lib/db";
 import { useApp } from "@/lib/store";
 import { tradeCode } from "@/lib/factory";
 import { fmtMoney, fmtR } from "@/lib/calc";
-import { gradeSetup } from "@/lib/grading";
+import { gradeSetup, modelLabel } from "@/lib/grading";
 import { durationMinutes, formatDuration, utcIsoToIst } from "@/lib/time";
 import { BeforeAfterViewer } from "./Screenshots";
 import { NotebookPen, Award, BarChart3, BookOpen, FileDown, Pencil, PencilLine, Scale, Target, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
@@ -54,7 +54,7 @@ export function TradeDetail({ trade: t, version: v, onClose, onDeleted, printMod
 
   const entry = utcIsoToIst(t.entryAtUtc);
   const exit = t.exitAtUtc ? utcIsoToIst(t.exitAtUtc) : undefined;
-  const model = v.entryModels.find((m) => m.id === t.entryModelId);
+  const modelName = modelLabel(v, t.entryModelId);
   const grade = gradeSetup(v, t.componentIds, t.entryModelId);
   const missed = t.entryType === "missed";
   const before = shots.find((s) => s.slot === "before");
@@ -234,7 +234,7 @@ export function TradeDetail({ trade: t, version: v, onClose, onDeleted, printMod
 
       <div className="grid gap-4 md:grid-cols-2">
         <Block title="TOPG setup">
-          <Row k="Entry model" v={model?.name} />
+          <Row k="Entry model" v={modelName} />
           <Row k="HTF bias" v={<span className="capitalize">{t.htfBias}</span>} />
           <Row k="Timeframes" v={`${t.biasTf ?? "—"} / ${t.entryTf ?? "—"}`} />
           <div className="mt-2 flex flex-wrap gap-1">

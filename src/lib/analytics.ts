@@ -1,3 +1,4 @@
+import { modelLabel } from "./grading";
 import Decimal from "decimal.js";
 import type { StrategyVersion, Trade } from "./types";
 import { dec } from "./calc";
@@ -196,7 +197,7 @@ export interface Edge {
 export function topgEdge(trades: Trade[], versions: Map<string, StrategyVersion>, minTrades = 3): Edge | undefined {
   const groups = groupBy(trades.filter(isResult), (t) => {
     const v = versions.get(t.versionId);
-    const model = v?.entryModels.find((m) => m.id === t.entryModelId)?.name ?? "No model";
+    const model = modelLabel(v, t.entryModelId) ?? "No model";
     return `${model} · ${comboKey(t, v)} · ${t.session}`;
   }).filter((g) => g.count >= minTrades && (g.expectancyR ?? 0) > 0);
   const best = groups.sort((a, b) => (b.expectancyR ?? 0) - (a.expectancyR ?? 0))[0];

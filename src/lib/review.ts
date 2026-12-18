@@ -1,5 +1,5 @@
 import type { StrategyVersion, Trade } from "./types";
-import { gradeSetup, relevantComponentIds } from "./grading";
+import { gradeSetup, modelLabel, relevantComponentIds } from "./grading";
 import { fmtMoney, fmtR } from "./calc";
 import { utcIsoToIst } from "./time";
 import { compliance } from "./rules";
@@ -69,7 +69,8 @@ export function analyzeTrade(t: Trade, v: StrategyVersion): TradeReview {
   const right: ReviewItem[] = [];
   const wrong: ReviewItem[] = [];
   const missed = t.entryType === "missed";
-  const model = v.entryModels.find((m) => m.id === t.entryModelId);
+  const label = modelLabel(v, t.entryModelId);
+  const model = label ? { name: label } : undefined;
   const g = gradeSetup(v, t.componentIds, t.entryModelId);
   const grade = t.setupGrade ?? g.grade;
   const relevant = relevantComponentIds(v, t.entryModelId);
@@ -151,7 +152,8 @@ export function analyzeTrade(t: Trade, v: StrategyVersion): TradeReview {
 
 /** Pre-trade analysis, post-trade review and lessons, written from what was journaled. */
 export function autoReview(t: Trade, v: StrategyVersion, r: TradeReview = analyzeTrade(t, v)) {
-  const model = v.entryModels.find((m) => m.id === t.entryModelId);
+  const label = modelLabel(v, t.entryModelId);
+  const model = label ? { name: label } : undefined;
   const time = utcIsoToIst(t.entryAtUtc).time;
   const relevant = relevantComponentIds(v, t.entryModelId);
   const present = v.components.filter((c) => relevant.has(c.id) && t.componentIds.includes(c.id)).map((c) => c.name);

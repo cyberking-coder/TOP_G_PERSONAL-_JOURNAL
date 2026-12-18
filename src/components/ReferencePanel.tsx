@@ -3,10 +3,11 @@
 import Link from "next/link";
 import type { StrategyVersion } from "@/lib/types";
 import { ConfirmationTable } from "./playbook-tools";
+import { modelsOf } from "@/lib/grading";
 
 /** The textbook TOPG setup next to the form: strategy description, entry model and example images. */
 export function ReferencePanel({ version, entryModelId }: { version: StrategyVersion; entryModelId?: string }) {
-  const model = version.entryModels.find((m) => m.id === entryModelId);
+  const models = modelsOf(version, entryModelId);
   return (
     <div className="flex flex-col gap-4 text-sm">
       <div>
@@ -27,15 +28,19 @@ export function ReferencePanel({ version, entryModelId }: { version: StrategyVer
           <dd className="text-ink">1:{version.minRR}</dd>
         </dl>
       </div>
-      {model ? (
-        <div>
-          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Entry model: {model.name}</h3>
-          <p>{model.description}</p>
-          <p className="mt-1 text-xs text-muted">
-            Needs: {model.requiredComponentIds.map((id) => version.components.find((c) => c.id === id)?.name).filter(Boolean).join(", ")}
-          </p>
-          {model.exampleImage && <img src={model.exampleImage} alt={`${model.name} example`} className="mt-2 rounded-lg border border-line" />}
-        </div>
+      {models.length ? (
+        models.map((model) => (
+          <div key={model.id}>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Entry model: {model.name}</h3>
+            <p>{model.description}</p>
+            {model.requiredComponentIds.length > 0 && (
+              <p className="mt-1 text-xs text-muted">
+                Needs: {model.requiredComponentIds.map((id) => version.components.find((c) => c.id === id)?.name).filter(Boolean).join(", ")}
+              </p>
+            )}
+            {model.exampleImage && <img src={model.exampleImage} alt={`${model.name} example`} className="mt-2 rounded-lg border border-line" />}
+          </div>
+        ))
       ) : (
         <p className="text-xs text-muted">Pick an entry model to see its description.</p>
       )}

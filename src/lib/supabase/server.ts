@@ -32,7 +32,9 @@ export async function requireUser(req: Request): Promise<User> {
 
 export function errorResponse(e: unknown) {
   const status = e instanceof HttpError ? e.status : 500;
-  const message = e instanceof Error ? e.message : "Unexpected error";
+  let message = e instanceof Error ? e.message : "Unexpected error";
+  if (/entry_model_key|entry_models/.test(message) && /foreign key/i.test(message))
+    message = "Your database can't store entry-model combinations yet. Run supabase/migrations/0004_model_combos.sql in the Supabase SQL editor, then save again.";
   if (status >= 500) console.error(e);
   return Response.json({ error: message }, { status });
 }

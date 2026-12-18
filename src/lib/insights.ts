@@ -1,3 +1,4 @@
+import { modelLabel } from "./grading";
 import type { StrategyVersion, Trade } from "./types";
 import { costPerRule, followedVsBroken, groupBy, isResult, stats } from "./analytics";
 
@@ -81,7 +82,7 @@ export function insights(trades: Trade[], versions: Map<string, StrategyVersion>
   const out: Insight[] = [];
   const res = trades.filter(isResult);
   if (res.length < 2) return out;
-  const modelOf = (t: Trade) => versions.get(t.versionId)?.entryModels.find((m) => m.id === t.entryModelId)?.name;
+  const modelOf = (t: Trade) => modelLabel(versions.get(t.versionId), t.entryModelId);
 
   const models = groupBy(res, (t) => modelOf(t)).filter((g) => g.count >= 2).sort((a, b) => (b.avgR ?? 0) - (a.avgR ?? 0));
   if (models[0] && (models[0].avgR ?? 0) > 0)
