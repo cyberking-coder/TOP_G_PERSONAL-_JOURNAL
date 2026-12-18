@@ -124,11 +124,17 @@ The default blueprint follows the TopG-Forex playbook only (no SMT or Fib items)
 - **Entry models:** TJL, QML, DT, DB, M15 A+, EXT A+, M15, M5, M5 A+, ISS L4 A+, H1 A+.
 - **Your own rules come first:** max 2 trades a day and none after the first win;
   London stays blocked.
-- **Older accounts** that still have SMT / Fib items: Blueprint → "Rebuild as TOPG",
-  then save. Your own rules, sessions and numbers are kept.
-- **Add trade vs. Journal:** Add trade only records the trade (prices, size, exit).
-  Rules followed / broken, setup checklist, emotions, rating, screenshots, review and
-  mistakes are filled in on the Journal page, which queues every trade still to journal.
+- **Older accounts** that still have SMT / Fib items are upgraded automatically to a new
+  blueprint version on the next load. Your own rules, sessions and numbers are kept.
+  Trades logged on the old version are moved to the TOPG checklist when you journal them.
+- **Logging a trade is 3 steps, each saved on its own:**
+  1. **Trade:** date, time, instrument, session, entry model, lot size, long / short.
+  2. **Journal:** result (prices, exit), setup checklist, rules followed / broken,
+     emotions, mistakes, screenshots.
+  3. **Review:** what you did right and wrong against the playbook, a 1–10 process score
+     (rules 4, setup 3, execution 1.5, psychology 1.5; not P&L), and the pre-trade
+     analysis, post-trade review and lessons written for you from the journal.
+- **Commission** is fixed at −0.25 per trade.
 - **Badges:** Clean = 100%; Rules broken = any Critical breach; Minor slips = any
   other breach (the PRD doesn't place Major-only breaches, so they count as Minor slips).
 - **Rule 12 (lot size):** a lot at or below 0.06 per position counts as followed
