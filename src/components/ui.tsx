@@ -2,7 +2,8 @@
 
 import clsx from "clsx";
 import { useEffect, useId, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from "react";
-import type { Badge, Grade } from "@/lib/types";
+import { TrendingDown, TrendingUp } from "lucide-react";
+import type { Badge, Direction, Grade } from "@/lib/types";
 import { fmtMoney } from "@/lib/calc";
 
 export function Card({ title, icon, sub, action, children, className, bodyClass }: { title?: ReactNode; icon?: ReactNode; sub?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClass?: string }) {
@@ -319,3 +320,22 @@ export function useBlobUrl(blob?: Blob) {
   }, [blob]);
   return url;
 }
+
+/** Long / Short toggle: blue for long, red for short, as in the Add Trade modal. */
+export function DirectionToggle({ value, onChange }: { value: Direction; onChange: (d: Direction) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Direction" className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-panel-2 p-1">
+      {(["long", "short"] as Direction[]).map((d) => {
+        const on = value === d;
+        return (
+          <button key={d} type="button" role="radio" aria-checked={on} onClick={() => onChange(d)}
+            className={clsx("flex h-11 items-center justify-center gap-2 rounded-lg text-[15px] font-semibold capitalize transition",
+              on && d === "long" && "bg-accent/20 text-accent", on && d === "short" && "bg-loss/20 text-loss", !on && "text-muted hover:text-ink")}>
+            {d === "long" ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}{d}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+

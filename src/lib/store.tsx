@@ -76,15 +76,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return;
     }
     const sb = supabase();
+    // Supabase re-emits SIGNED_IN when the tab regains focus or the token is
+    // recovered. Reload the journal only when the signed-in user actually
+    // changes, so a focus change never wipes unsaved edits on a page.
+    let loadedFor: string | null = null;
+    const loadFor = (id: string | null) => {
+      if (id === loadedFor) return;
+      loadedFor = id;
+      if (id) refresh();
+    };
     sb.auth.getSession().then(({ data }) => {
       setUser(data.session?.user.email ?? null);
-      if (data.session) refresh();
+      if (data.session) loadFor(data.session.user.id);
       else setReady(true);
     });
     const { data: sub } = sb.auth.onAuthStateChange((event, session) => {
       setUser(session?.user.email ?? null);
-      if (event === "SIGNED_IN") refresh();
+      if (event === "SIGNED_IN" && session) loadFor(session.user.id);
       if (event === "SIGNED_OUT") {
+        loadedFor = null;
         clear();
         setReady(true);
       }
