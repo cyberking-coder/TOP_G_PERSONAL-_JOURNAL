@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { seedBlueprint, TOPG_COMPONENTS, TOPG_MODELS } from "./seed";
 import { moveTradeToVersion, mtfCondition, needsTopgUpgrade, upgradeToTopg } from "./playbook";
 import { analyzeTrade, autoReview } from "./review";
+import { afterFirstWin, byBias, insights, rDistribution } from "./insights";
 import { blankTrade } from "./factory";
 import { deriveSession, istToUtcIso, utcIsoToIst, exitIsoFrom, OFF_SESSION } from "./time";
 import { gradeSetup } from "./grading";
@@ -340,5 +341,22 @@ describe("trade review", () => {
     expect(a.preAnalysis).toMatch(/^Long XAUUSD on 2026-12-10 at 19:00 IST \(New York\), entry model TJL\./);
     expect(a.postReview).toMatch(/TP hit at 2660/);
     expect(a.lessons).toMatch(/Clean trade/);
+  });
+});
+
+describe("analysis", () => {
+  const closed = (over: Partial<Trade> & { time?: string }, seq: number) => deriveTrade(trade({ status: "closed", ...over }, seq), v, [], noShots).trade;
+  it("buckets realized R and finds trades after the first win", () => {
+    const win = closed({ exitPrice: "2660", time: "06:00" }, 1);
+    const loss = closed({ exitPrice: "2645", time: "19:00" }, 2);
+    expect(rDistribution([win, loss]).filter((b) => b.count).map((b) => b.key)).toEqual(["−1R", "+2R"]);
+    expect(afterFirstWin([loss, win]).map((t) => t.seq)).toEqual([2]);
+  });
+  it("splits with vs. against the HTF bias", () => {
+    const a = closed({ htfBias: "bullish", direction: "long", exitPrice: "2660" }, 1);
+    const b = closed({ htfBias: "bearish", direction: "long", exitPrice: "2645" }, 2);
+    const [w, against] = byBias([a, b]);
+    expect([w.count, against.count]).toEqual([1, 1]);
+    expect(insights([a, b], new Map([[v.id, v]])).some((i) => i.text.startsWith("Against the HTF bias"))).toBe(true);
   });
 });

@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Activity, ArrowLeftRight, Building2, CalendarDays, CheckCircle2, CircleCheck, ClipboardList, Globe, Landmark, Sunrise, ThumbsUp, TrendingDown, TrendingUp, Trophy, X } from "lucide-react";
+import { Activity, ArrowLeftRight, Award, Brain, Building2, CalendarDays, CheckCircle2, CircleCheck, ClipboardList, Compass, Globe, HeartPulse, Landmark, Lightbulb, ListChecks, ShieldCheck, Sparkles, Star, Sunrise, Target, ThumbsUp, TrendingDown, TrendingUp, TriangleAlert, Trophy, X } from "lucide-react";
 import { useApp } from "@/lib/store";
 import * as A from "@/lib/analytics";
 import { dec, fmtMoney } from "@/lib/calc";
@@ -10,10 +10,22 @@ import { addDays, dayOfWeek, formatDuration, nowIstTime, toMinutes, todayIst } f
 import type { Trade } from "@/lib/types";
 import { Segmented, Tag } from "@/components/ui";
 import { MonthCalendar, MonthNav, PerformanceChart, SplitBar } from "@/components/charts";
-import { ActivityRow } from "@/components/dash";
+import { ActivityRow, TagTable } from "@/components/dash";
+import { afterFirstWin, byBias, byScore, insights, rDistribution, tagStats } from "@/lib/insights";
+import { POSITIVE_EMOTIONS } from "@/lib/review";
+import Link from "next/link";
 
 type Range = "today" | "7" | "30" | "90" | "365" | "all";
 type Who = "all" | "win" | "loss";
+type Tab = "overview" | "setups" | "discipline" | "psychology" | "calendar" | "stats";
+const TABS: { value: Tab; label: string; icon: ReactNode }[] = [
+  { value: "overview", label: "Overview", icon: <Activity /> },
+  { value: "setups", label: "Setups", icon: <Target /> },
+  { value: "discipline", label: "Discipline", icon: <ShieldCheck /> },
+  { value: "psychology", label: "Psychology", icon: <Brain /> },
+  { value: "calendar", label: "Calendar", icon: <CalendarDays /> },
+  { value: "stats", label: "All stats", icon: <ClipboardList /> },
+];
 
 const money = (n?: number) => (n === undefined ? "—" : fmtMoney(n).replace(/^\+/, ""));
 const signed = (n?: number) => (n === undefined ? "—" : fmtMoney(n));
@@ -51,7 +63,8 @@ const SESSION_STYLE = [
 ];
 
 export default function AnalyticsPage() {
-  const { trades, current, account } = useApp();
+  const { trades, current, account, versions } = useApp();
+  const [tab, setTab] = useState<Tab>("overview");
   const [range, setRange] = useState<Range>("30");
   const [who, setWho] = useState<Who>("all");
   const [mode, setMode] = useState<"equity" | "drawdown">("equity");
@@ -104,13 +117,39 @@ export default function AnalyticsPage() {
   const days = A.byDay(scoped);
   const dayTrades = day ? scoped.filter((t) => t.date === day) : [];
   const pf = s.profitFactor;
+  const withMissed = trades.filter((t) => !start || t.date >= start);
+  const modelOf = (t: Trade) => versions.get(t.versionId)?.entryModels.find((m) => m.id === t.entryModelId)?.name;
+  const models = A.groupBy(scoped, (t) => modelOf(t) ?? "No model").sort((a, b) => b.totalPnl - a.totalPnl);
+  const avgScore = (ts: Trade[]) => { const r = ts.filter((t) => t.rating !== undefined); return r.length ? r.reduce((a, t) => a + t.rating!, 0) / r.length : undefined; };
+  const scoreAll = avgScore(scoped);
+  const grades = (["A+", "A", "B", "C"] as const).map((g) => A.stats(g, scoped.filter((t) => t.setupGrade === g)));
+  const bias = byBias(scoped);
+  const rDist = rDistribution(scoped);
+  const rMax = Math.max(1, ...rDist.map((x) => x.count));
+  const fvb = A.followedVsBroken(scoped);
+  const scoreRows = byScore(scoped);
+  const ruleCost = A.costPerRule(scoped, versions);
+  const late = afterFirstWin(scoped);
+  const missed = A.missedSummary(withMissed);
+  const streak = A.streaks(trades);
+  const found = insights(scoped, versions);
+  const emo = (k: "emotionsBefore" | "emotionsDuring" | "emotionsAfter") => tagStats(scoped, (t) => t[k]);
+  const mistakes = tagStats(scoped, (t) => t.mistakes, 8);
+  const again = { yes: A.stats("yes", scoped.filter((t) => t.wouldTakeAgain === "yes")), no: A.stats("no", scoped.filter((t) => t.wouldTakeAgain === "no")) };
+  const calmVsNot = [
+    A.stats("Calm / disciplined", scoped.filter((t) => [...t.emotionsBefore, ...t.emotionsDuring].some((e) => POSITIVE_EMOTIONS.includes(e)) && ![...t.emotionsBefore, ...t.emotionsDuring].some((e) => !POSITIVE_EMOTIONS.includes(e)))),
+    A.stats("Any negative emotion", scoped.filter((t) => [...t.emotionsBefore, ...t.emotionsDuring].some((e) => !POSITIVE_EMOTIONS.includes(e)))),
+  ];
   const pfLabel = pf === undefined ? "—" : pf === Infinity || pf >= 3 ? "Excellent" : pf >= 2 ? "Very good" : pf >= 1.5 ? "Good" : pf >= 1 ? "Break-even zone" : "Needs work";
 
   return (
     <div className="flex flex-col gap-5">
       {/* Header + filters */}
       <div className="flex min-w-0 flex-wrap items-end gap-x-6 gap-y-4 border-b border-line pb-4">
-        <h1 className="mr-auto flex items-center gap-2.5 text-2xl font-bold tracking-tight"><Activity className="h-6 w-6 text-accent" />Performance Analytics</h1>
+        <div className="mr-auto">
+          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight"><Activity className="h-6 w-6 text-accent" />Analysis</h1>
+          <p className="mt-1 text-sm text-muted">{current ? `${current.strategyName} v${current.version}` : "TOPG"} · {scoped.length} trade{scoped.length === 1 ? "" : "s"} in this period{scoreAll !== undefined ? ` · average score ${scoreAll.toFixed(1)}/10` : ""}</p>
+        </div>
         <div className="min-w-0 max-w-full">
           <div className="label mb-1.5 !text-[10px]">Time period</div>
           <Segmented<Range> className="!w-auto" label="Time period" value={range} onChange={setRange}
@@ -123,6 +162,17 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
+      <div role="tablist" aria-label="Analysis sections" className="scroll-thin -mt-1 flex gap-1.5 overflow-x-auto">
+        {TABS.map((x) => (
+          <button key={x.value} role="tab" type="button" aria-selected={tab === x.value} onClick={() => setTab(x.value)}
+            className={clsx("inline-flex shrink-0 items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition [&>svg]:h-4 [&>svg]:w-4",
+              tab === x.value ? "border-accent bg-accent/15 text-accent" : "border-line bg-panel text-muted hover:border-faint hover:text-ink")}>
+            {x.icon}{x.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "overview" && <>
       {/* KPI strip */}
       <div className="surface grid grid-cols-1 divide-y divide-line overflow-hidden sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
         <div className="relative overflow-hidden bg-gradient-to-br from-accent/10 to-transparent p-5">
@@ -144,9 +194,22 @@ export default function AnalyticsPage() {
         <div className="p-5">
           <div className="label !text-[10px]">Expectancy</div>
           <div className={clsx("mt-1 text-[34px] font-bold tracking-tight tabular-nums", (s.expectancy ?? 0) < 0 ? "text-loss" : "text-profit")}>{money(s.expectancy)}</div>
-          <div className="mt-1 text-xs text-muted">Expected profit per trade</div>
+          <div className="mt-1 text-xs text-muted">Per trade{s.count ? ` · ${fmtRAvg(scoped)}` : ""}</div>
         </div>
       </div>
+
+      {found.length > 0 && (
+        <Panel icon={<Lightbulb />} title="What your journal says" sub="Found in your trades for this period">
+          <ul className="grid gap-2.5 md:grid-cols-2">
+            {found.map((f) => (
+              <li key={f.text} className={clsx("flex gap-3 rounded-xl border px-4 py-3 text-sm", f.tone === "good" ? "border-accent/25 bg-accent/5" : f.tone === "bad" ? "border-loss/25 bg-loss/5" : "border-line bg-panel-2/50")}>
+                {f.tone === "good" ? <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent" /> : f.tone === "bad" ? <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-loss" /> : <Compass className="mt-0.5 h-4 w-4 shrink-0 text-gold" />}
+                {f.text}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       {/* Equity curve */}
       <Panel icon={<Activity />} title="Equity Curve" sub="Cumulative P&L progression" pad={false}
@@ -281,6 +344,13 @@ export default function AnalyticsPage() {
         </div>
       </Panel>
 
+      </>}
+
+      {tab === "setups" && <SetupsTab models={models} scoped={scoped} grades={grades} bias={bias} rDist={rDist} rMax={rMax} avgScore={avgScore} modelOf={modelOf} symbols={symbols} />}
+      {tab === "discipline" && <DisciplineTab fvb={fvb} scoreRows={scoreRows} ruleCost={ruleCost} late={late} missed={missed} streak={streak} />}
+      {tab === "psychology" && <PsychologyTab emo={emo} mistakes={mistakes} again={again} calmVsNot={calmVsNot} />}
+
+      {tab === "calendar" && <>
       {/* Trading calendar */}
       <Panel icon={<CalendarDays />} title="Trading Calendar" sub="Daily P&L heatmap — click a day to see its trades" pad={false}
         action={<MonthNav large month={month} onShift={(n) => { const [y, m] = month.split("-").map(Number); setMonth(new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7)); }} />}>
@@ -299,6 +369,9 @@ export default function AnalyticsPage() {
         </div>
       </Panel>
 
+      </>}
+
+      {tab === "stats" && <>
       {/* Your stats */}
       <Panel icon={<ClipboardList />} title="Your Stats" pad={false} action={<Tag tone="accent" className="rounded-full !px-3 uppercase">{range === "all" ? "All time" : range === "today" ? "Today" : `${range} days`}</Tag>}>
         <div className="mt-4 grid grid-cols-1 divide-y divide-line border-y border-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -345,6 +418,7 @@ export default function AnalyticsPage() {
           ]} />
         </div>
       </Panel>
+      </>}
     </div>
   );
 }
@@ -364,5 +438,157 @@ function StatList({ rows }: { rows: [string, ReactNode, string?][] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+function fmtRAvg(ts: Trade[]) {
+  const rs = ts.filter(A.isResult).map((t) => t.rRealized).filter((r): r is number => r !== undefined);
+  if (!rs.length) return "—";
+  const a = rs.reduce((x, y) => x + y, 0) / rs.length;
+  return `${a >= 0 ? "+" : ""}${a.toFixed(2)}R avg`;
+}
+
+/** One row per group: P&L bar (diverging from the middle), trades, win %, avg R. */
+function GroupBars({ rows, extra, empty = "No closed trades in this period." }: { rows: A.GroupStats[]; extra?: (g: A.GroupStats) => ReactNode; empty?: string }) {
+  const shown = rows.filter((r) => r.count > 0);
+  if (!shown.length) return <p className="text-sm text-muted">{empty}</p>;
+  const max = Math.max(1, ...shown.map((r) => Math.abs(r.totalPnl)));
+  return (
+    <div className="flex flex-col">
+      {shown.map((g) => (
+        <div key={g.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 border-t border-line py-3 first:border-0 sm:grid-cols-[minmax(110px,180px)_minmax(0,1fr)_auto]">
+          <div className="min-w-0">
+            <div className="truncate font-semibold" title={g.key}>{g.key}</div>
+            <div className="text-[11px] text-muted">{g.count} trade{g.count === 1 ? "" : "s"} · {g.winRate.toFixed(0)}% win · {g.avgR !== undefined ? `${g.avgR >= 0 ? "+" : ""}${g.avgR.toFixed(2)}R` : "—"}{extra ? <> · {extra(g)}</> : null}</div>
+          </div>
+          <div className="col-span-2 row-start-2 grid h-2.5 grid-cols-2 sm:col-span-1 sm:row-start-auto">
+            <div className="flex justify-end border-r border-faint/40">{g.totalPnl < 0 && <div className="h-full rounded-l bg-loss" style={{ width: `${(Math.abs(g.totalPnl) / max) * 100}%` }} />}</div>
+            <div>{g.totalPnl > 0 && <div className="h-full rounded-r bg-profit" style={{ width: `${(g.totalPnl / max) * 100}%` }} />}</div>
+          </div>
+          <div className={clsx("w-24 text-right font-bold tabular-nums", toneOf(g.totalPnl))}>{money(g.totalPnl)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SetupsTab({ models, scoped, grades, bias, rDist, rMax, avgScore, modelOf, symbols }: {
+  models: A.GroupStats[]; scoped: Trade[]; grades: A.GroupStats[]; bias: A.GroupStats[]; rDist: { key: string; count: number; positive: boolean }[]; rMax: number;
+  avgScore: (ts: Trade[]) => number | undefined; modelOf: (t: Trade) => string | undefined; symbols: A.GroupStats[];
+}) {
+  return (
+    <>
+      <Panel icon={<Target />} title="Entry models" sub="Which TOPG setups make you money">
+        <GroupBars rows={models} extra={(g) => { const sc = avgScore(scoped.filter((t) => (modelOf(t) ?? "No model") === g.key)); return sc !== undefined ? `score ${sc.toFixed(1)}` : "no score yet"; }} />
+      </Panel>
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+        <Panel icon={<Award />} title="Setup grade" sub="A+ = every required item plus bonus confluence">
+          <GroupBars rows={grades} empty="No graded trades in this period." />
+        </Panel>
+        <Panel icon={<Compass />} title="HTF bias" sub="Trading with the impulse vs. against it">
+          <GroupBars rows={bias} empty="Record the HTF bias in the journal to see this." />
+        </Panel>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+        <Panel icon={<Activity />} title="R-multiple distribution" sub="How far each closed trade ran, in R">
+          <div className="flex h-44 items-end gap-2">
+            {rDist.map((b) => (
+              <div key={b.key} className="flex flex-1 flex-col items-center gap-1.5">
+                <span className="text-xs font-semibold tabular-nums">{b.count || ""}</span>
+                <div className={clsx("w-full rounded-t-md", b.positive ? "bg-profit" : b.key === "0R" ? "bg-faint" : "bg-loss")} style={{ height: `${(b.count / rMax) * 120}px`, minHeight: b.count ? 4 : 0 }} />
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-2 border-t border-line pt-2">
+            {rDist.map((b) => <span key={b.key} className="flex-1 text-center text-[10px] text-muted">{b.key}</span>)}
+          </div>
+        </Panel>
+        <Panel icon={<Trophy />} title="Instruments">
+          <GroupBars rows={symbols} />
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+function DisciplineTab({ fvb, scoreRows, ruleCost, late, missed, streak }: {
+  fvb: ReturnType<typeof A.followedVsBroken>; scoreRows: A.GroupStats[]; ruleCost: ReturnType<typeof A.costPerRule>; late: Trade[];
+  missed: ReturnType<typeof A.missedSummary>; streak: ReturnType<typeof A.streaks>;
+}) {
+  const latePnl = late.reduce((a, t) => a + Number(t.pnl ?? 0), 0);
+  const byBreaches = [...ruleCost].sort((a, b) => b.breaches - a.breaches).slice(0, 6);
+  const maxB = Math.max(1, ...byBreaches.map((r) => r.breaches));
+  return (
+    <>
+      <div className="grid gap-4 md:grid-cols-3">
+        {[fvb.clean, fvb.minor, fvb.broken].map((r) => (
+          <div key={r.key} className={clsx("surface p-5", r.key === "Clean" ? "!border-profit/30" : r.key === "Rules broken" ? "!border-loss/30" : "!border-warn/30")}>
+            <div className={clsx("label", r.key === "Clean" ? "!text-profit" : r.key === "Rules broken" ? "!text-loss" : "!text-warn")}>{r.key === "Clean" ? "Every rule followed" : r.key === "Rules broken" ? "Critical rule broken" : "Minor slips"}</div>
+            <div className={clsx("mt-1 text-3xl font-bold tabular-nums", toneOf(r.totalPnl))}>{money(r.totalPnl)}</div>
+            <div className="mt-1 text-xs text-muted">{r.count} trades · {r.count ? r.winRate.toFixed(0) : 0}% win · {r.avgR !== undefined ? `${r.avgR >= 0 ? "+" : ""}${r.avgR.toFixed(2)}R avg` : "—"}</div>
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+        <Panel icon={<Star />} title="Review score vs. results" sub="Your 1–10 process score from step 3">
+          <GroupBars rows={scoreRows} empty="Finish the Review step on your trades to see this." />
+        </Panel>
+        <Panel icon={<ListChecks />} title="Rules you break most">
+          {byBreaches.length === 0 ? <p className="text-sm text-accent">No rule broken in this period.</p> : (
+            <ol className="flex flex-col gap-3">
+              {byBreaches.map((r) => (
+                <li key={r.label} className="text-sm">
+                  <div className="flex items-center gap-3"><span className="min-w-0 flex-1 truncate" title={r.label}>{r.label}</span><Tag tone={r.severity === "Critical" ? "loss" : "warn"}>{r.breaches}×</Tag><span className={clsx("w-20 text-right font-semibold tabular-nums", toneOf(r.pnl))}>{money(r.pnl)}</span></div>
+                  <div className="mt-1.5 h-1.5 rounded-full bg-panel-2"><div className="h-full rounded-full bg-loss/70" style={{ width: `${(r.breaches / maxB) * 100}%` }} /></div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Panel>
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        <div className="surface p-5">
+          <div className="label">Rule 1 · after the first win</div>
+          <div className={clsx("mt-1 text-3xl font-bold tabular-nums", late.length ? "text-loss" : "text-profit")}>{late.length}</div>
+          <div className="mt-1 text-xs text-muted">{late.length ? `trades taken after a winning trade the same day, ${money(latePnl)}` : "You stopped after every first win."}</div>
+        </div>
+        <div className="surface p-5">
+          <div className="label">Clean streak</div>
+          <div className="mt-1 text-3xl font-bold tabular-nums">{streak.currentClean}<span className="text-base text-muted"> now</span></div>
+          <div className="mt-1 text-xs text-muted">Best {streak.bestClean} clean trades in a row · {streak.bestSessions} clean sessions</div>
+        </div>
+        <div className="surface p-5">
+          <div className="flex items-center justify-between"><span className="label">Missed setups</span><Link href="/trades/new?type=missed" className="text-xs text-accent">+ Log</Link></div>
+          <div className="mt-1 text-3xl font-bold tabular-nums">{missed.count}</div>
+          <div className="mt-1 text-xs text-muted">{missed.withExit ? `${missed.totalR >= 0 ? "+" : ""}${missed.totalR.toFixed(1)}R left on the table` : "No hypothetical exits logged"}</div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function PsychologyTab({ emo, mistakes, again, calmVsNot }: {
+  emo: (k: "emotionsBefore" | "emotionsDuring" | "emotionsAfter") => ReturnType<typeof tagStats>; mistakes: ReturnType<typeof tagStats>;
+  again: { yes: A.GroupStats; no: A.GroupStats }; calmVsNot: A.GroupStats[];
+}) {
+  return (
+    <>
+      <Panel icon={<HeartPulse />} title="Calm vs. emotional trades" sub="Emotions logged before and during the trade">
+        <GroupBars rows={calmVsNot} empty="Log emotions in the journal to see this." />
+      </Panel>
+      <div className="grid gap-5 lg:grid-cols-3 [&>*]:min-w-0">
+        <Panel icon={<HeartPulse />} title="Before the trade"><TagTable rows={emo("emotionsBefore")} empty="No emotions logged." showWin /></Panel>
+        <Panel icon={<HeartPulse />} title="During the trade"><TagTable rows={emo("emotionsDuring")} empty="No emotions logged." showWin /></Panel>
+        <Panel icon={<HeartPulse />} title="After the trade"><TagTable rows={emo("emotionsAfter")} empty="No emotions logged." showWin /></Panel>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+        <Panel icon={<TriangleAlert />} title="Mistakes that cost you" sub="P&L of trades tagged with each mistake">
+          <TagTable rows={mistakes} empty="No mistakes tagged in this period." bar="bg-loss/60" />
+        </Panel>
+        <Panel icon={<ThumbsUp />} title="Would you take it again?" sub="Your answer in the Review step">
+          <GroupBars rows={[{ ...again.yes, key: "Yes" }, { ...again.no, key: "No" }]} empty="Answer it in the Review step to see this." />
+        </Panel>
+      </div>
+    </>
   );
 }

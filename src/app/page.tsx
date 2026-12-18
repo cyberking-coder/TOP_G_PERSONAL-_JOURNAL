@@ -12,7 +12,8 @@ import { fmtMoney, fmtR } from "@/lib/calc";
 import * as A from "@/lib/analytics";
 import { Button, Card, Empty, ProgressBar, Segmented, Stat, Tag } from "@/components/ui";
 import { MonthCalendar, PerformanceChart } from "@/components/charts";
-import { ActivityRow, StatsTable } from "@/components/dash";
+import { ActivityRow, StatsTable, TagTable } from "@/components/dash";
+import { tagStats } from "@/lib/insights";
 
 type Period = "1D" | "1W" | "1M" | "3M" | "ALL";
 
@@ -26,44 +27,6 @@ function LinkFooter({ href, children }: { href: string; children: React.ReactNod
   );
 }
 
-
-interface TagRow { key: string; count: number; wins: number; pnl: number }
-
-function tagStats(trades: Trade[], pick: (t: Trade) => string[]): TagRow[] {
-  const m = new Map<string, TagRow>();
-  for (const t of trades) {
-    const res = A.isResult(t);
-    const pnl = res ? Number(t.pnl ?? 0) : 0;
-    for (const tag of pick(t)) {
-      const r = m.get(tag) ?? { key: tag, count: 0, wins: 0, pnl: 0 };
-      r.count++;
-      if (res && pnl > 0) r.wins++;
-      r.pnl += pnl;
-      m.set(tag, r);
-    }
-  }
-  return [...m.values()].sort((a, b) => a.pnl - b.pnl || b.count - a.count).slice(0, 6);
-}
-
-function TagTable({ rows, empty, showWin }: { rows: TagRow[]; empty: string; showWin?: boolean }) {
-  if (!rows.length) return <p className="text-sm text-muted">{empty}</p>;
-  const max = Math.max(...rows.map((r) => r.count));
-  return (
-    <ol className="flex flex-col">
-      {rows.map((r) => (
-        <li key={r.key} className="flex items-center gap-3 border-t border-line py-2.5 text-sm first:border-0">
-          <div className="min-w-0 flex-1">
-            <div className="truncate font-medium" title={r.key}>{r.key}</div>
-            <div className="mt-1.5 h-1.5 rounded-full bg-panel-2"><div className="h-full rounded-full bg-accent/60" style={{ width: `${(r.count / max) * 100}%` }} /></div>
-          </div>
-          <Tag>{r.count}×</Tag>
-          {showWin && <span className="w-12 text-right text-xs tabular-nums text-muted">{r.count ? Math.round((r.wins / r.count) * 100) : 0}% W</span>}
-          <span className={clsx("w-24 text-right font-semibold tabular-nums", r.pnl < 0 ? "text-loss" : r.pnl > 0 ? "text-profit" : "")}>{fmtMoney(r.pnl)}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 const fmtIn = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
 
@@ -324,7 +287,7 @@ export default function Dashboard() {
 
       <div className="grid gap-6 xl:grid-cols-2 xl:gap-8 [&>*]:min-w-0">
         <Card title="Mistakes that cost you" icon={<TriangleAlert />} sub="From your journal · P&L of trades tagged with each mistake">
-          <TagTable rows={mistakes} empty="No mistakes tagged in this period. Tag them in the Journal." />
+          <TagTable rows={mistakes} empty="No mistakes tagged in this period. Tag them in the Journal." bar="bg-loss/60" />
         </Card>
         <Card title="Emotions vs. results" icon={<HeartPulse />} sub="Emotions before / during the trade">
           <TagTable rows={emotions} empty="No emotions logged in this period. Add them in the Journal." showWin />

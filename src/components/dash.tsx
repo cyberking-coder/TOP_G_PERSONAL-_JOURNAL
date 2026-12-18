@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import Link from "next/link";
 import type { GroupStats } from "@/lib/analytics";
+import type { TagRow } from "@/lib/insights";
 import type { Trade } from "@/lib/types";
 import { fmtMoney, fmtR } from "@/lib/calc";
 import { Coin, Tag } from "./ui";
@@ -62,6 +63,27 @@ export function ActivityRow({ t }: { t: Trade; currency?: string }) {
         {missed ? fmtR(t.hypotheticalR) : t.status === "open" ? "Open" : fmtMoney(t.pnl)}
       </span>
     </Link>
+  );
+}
+
+
+export function TagTable({ rows, empty, showWin, bar = "bg-accent/60" }: { rows: TagRow[]; empty: string; showWin?: boolean; bar?: string }) {
+  if (!rows.length) return <p className="text-sm text-muted">{empty}</p>;
+  const max = Math.max(...rows.map((r) => r.count));
+  return (
+    <ol className="flex flex-col">
+      {rows.map((r) => (
+        <li key={r.key} className="flex items-center gap-3 border-t border-line py-2.5 text-sm first:border-0">
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium" title={r.key}>{r.key}</div>
+            <div className="mt-1.5 h-1.5 rounded-full bg-panel-2"><div className={clsx("h-full rounded-full", bar)} style={{ width: `${(r.count / max) * 100}%` }} /></div>
+          </div>
+          <Tag>{r.count}×</Tag>
+          {showWin && <span className="w-12 text-right text-xs tabular-nums text-muted">{r.count ? Math.round((r.wins / r.count) * 100) : 0}% W</span>}
+          <span className={clsx("w-24 text-right font-semibold tabular-nums", r.pnl < 0 ? "text-loss" : r.pnl > 0 ? "text-profit" : "")}>{fmtMoney(r.pnl)}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
