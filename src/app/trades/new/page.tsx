@@ -43,10 +43,11 @@ function NewTrade() {
       initial={initial}
       initialShots={[]}
       isNew
+      mode="trade"
       onCancel={() => router.back()}
       onSaved={(id) => {
         sessionStorage.removeItem(PLAN_KEY);
-        router.push(`/journal?open=${id}`);
+        router.push(`/journal?id=${id}&new=1`);
       }}
     />
   );

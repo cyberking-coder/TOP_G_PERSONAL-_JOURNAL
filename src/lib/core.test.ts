@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { seedBlueprint } from "./seed";
-import { applyPlaybook, mtfCondition, playbookDiff, PLAYBOOK_COMPONENTS, PLAYBOOK_DESCRIPTIONS, PLAYBOOK_MODELS } from "./playbook";
+import { seedBlueprint, TOPG_COMPONENTS, TOPG_MODELS } from "./seed";
+import { mtfCondition, needsTopgUpgrade, upgradeToTopg } from "./playbook";
 import { blankTrade } from "./factory";
 import { deriveSession, istToUtcIso, utcIsoToIst, exitIsoFrom, OFF_SESSION } from "./time";
 import { gradeSetup } from "./grading";
@@ -8,10 +8,10 @@ import { calcPnl, finalPnl, plannedRR, riskAmount } from "./calc";
 import { compliance } from "./rules";
 import { deriveTrade } from "./derive";
 import { followedVsBroken, kpis, costPerRule, streaks, topgEdge } from "./analytics";
-import type { Trade } from "./types";
+import type { StrategyVersion, Trade } from "./types";
 
 const v = seedBlueprint("2026-12-01");
-const REQUIRED = ["c-mta", "c-smt", "c-fib05", "c-fib15", "pb-ltfconf"];
+const REQUIRED = ["c-mta", "c-structure", "pb-ltfconf"];
 const noShots = { before: false, after: false };
 
 function trade(over: Partial<Trade> & { time?: string } = {}, seq = 1): Trade {
@@ -23,8 +23,8 @@ function trade(over: Partial<Trade> & { time?: string } = {}, seq = 1): Trade {
     date,
     entryAtUtc: istToUtcIso(date, time),
     session: deriveSession(time, v.sessions),
-    entryModelId: "m-smt-qml",
-    componentIds: [...REQUIRED, "c-qml"],
+    entryModelId: "pb-m-tjl2",
+    componentIds: [...REQUIRED, "c-tjl"],
     entryPrice: "2650",
     sl: "2645",
     tp1: "2660",
@@ -66,9 +66,9 @@ describe("setup grading", () => {
     expect(gradeSetup(v, REQUIRED.slice(2)).grade).toBe("C"); // two required missing
   });
   it("components required by the entry model count as required", () => {
-    const g = gradeSetup(v, REQUIRED, "m-smt-qml");
+    const g = gradeSetup(v, REQUIRED, "pb-m-tjl2");
     expect(g.grade).toBe("B");
-    expect(g.missingRequired).toEqual(["QML"]);
+    expect(g.missingRequired).toEqual(["TJL 2 (A+)"]);
   });
 });
 
@@ -147,15 +147,15 @@ describe("compliance engine", () => {
   });
 
   it("missing required component flags rule 6 and lowers the grade", () => {
-    const d = deriveTrade(trade({ componentIds: ["c-mta", "c-fib05", "c-fib15", "c-qml", "pb-ltfconf"] }), v, [], noShots);
+    const d = deriveTrade(trade({ componentIds: ["c-mta", "pb-ltfconf", "c-tjl"] }), v, [], noShots);
     expect(d.trade.setupGrade).toBe("B");
-    expect(d.warnings).toContain("Rule 6: SMT divergence not present");
+    expect(d.warnings).toContain("Rule 6: Structure confirmed (2CR) not present");
   });
 
   it("lot size and SL moved checks", () => {
     const d = deriveTrade(trade({ lots: "0.10", slMoved: "wider" }), v, [], noShots);
-    expect(d.warnings).toContain("Rule 8: 0.1 lots vs. 0.06");
-    expect(d.warnings).toContain("Rule 9: SL was moved (wider)");
+    expect(d.warnings).toContain("Rule 12: 0.1 lots vs. 0.06");
+    expect(d.warnings).toContain("Rule 14: SL was moved (wider)");
   });
 
   it("a trader override of an auto rule is kept", () => {
@@ -217,36 +217,61 @@ describe("analytics", () => {
   });
   it("edge card", () => {
     const e = topgEdge(trades, new Map([[v.id, v]]), 2);
-    expect(e?.text).toContain("SMT + QML");
+    expect(e?.text).toContain("TJL 2 (A+)");
     expect(e?.text).toContain("New York");
   });
 });
 
-describe("playbook import", () => {
-  // A blueprint saved before the playbook existed: no pb- items, old descriptions.
-  const old = {
+describe("TOPG upgrade", () => {
+  // The first-draft blueprint: SMT divergence and Fib levels.
+  const old: StrategyVersion = {
     ...v,
+    description: "Wait for SMT divergence, enter at the 0.5 Fib.",
+    slRule: "SL at the 1.5 Fib level. Never move the SL.",
     tpRule: "TP1 at the 1:2 extension; TP2 at the opposing liquidity (placeholder).",
-    components: v.components.filter((c) => !c.id.startsWith("pb-")).map((c) => (PLAYBOOK_DESCRIPTIONS[c.id] ? { ...c, description: PLAYBOOK_DESCRIPTIONS[c.id].old } : c)),
-    entryModels: v.entryModels.filter((m) => !m.id.startsWith("pb-")),
-    rules: v.rules.filter((r) => !r.id.startsWith("pb-")),
+    components: [
+      { id: "c-mta", name: "HTF trend (MTA)", description: "Trend identified.", type: "required", weight: 5 },
+      { id: "c-smt", name: "SMT divergence", description: "SMT.", type: "required", weight: 5 },
+      { id: "c-fib05", name: "0.5 Fib entry zone", description: "Fib.", type: "required", weight: 4 },
+      { id: "c-qml", name: "QML", description: "Quasimodo level present.", type: "bonus", weight: 3, exampleImage: "data:image/png;base64,x" },
+      { id: "c-mine", name: "My own confluence", description: "Custom.", type: "optional", weight: 1 },
+    ],
+    entryModels: [
+      { id: "m-smt-qml", name: "SMT + QML", description: "SMT into QML.", requiredComponentIds: ["c-smt", "c-qml"] },
+      { id: "m-mine", name: "My model", description: "Custom.", requiredComponentIds: ["c-mine", "c-smt"] },
+    ],
+    rules: [
+      { id: "r1", number: 1, text: "Max 2 trades, stop after a win (my wording)", category: "Daily", severity: "Critical", checkMethod: "Auto", autoCheckKey: "max_trades_per_day" },
+      { id: "r2", number: 2, text: "Trade only during SMT timings", category: "Session", severity: "Critical", checkMethod: "Auto", autoCheckKey: "in_allowed_window" },
+      { id: "r7", number: 3, text: "Open 2 positions at the 0.5 Fib level", category: "Entry", severity: "Major", checkMethod: "Semi-auto", autoCheckKey: "position_count" },
+      { id: "r-mine", number: 4, text: "No trading on Fridays", category: "Daily", severity: "Major", checkMethod: "Manual" },
+    ],
   };
-  it("adds the playbook components, models and rules", () => {
-    const next = applyPlaybook(old);
-    expect(next.components.length).toBe(old.components.length + PLAYBOOK_COMPONENTS.length);
-    expect(next.entryModels.length).toBe(old.entryModels.length + PLAYBOOK_MODELS.length);
+  const next = upgradeToTopg(old);
+  const all = JSON.stringify(next);
+
+  it("removes SMT and Fib everywhere", () => {
+    expect(needsTopgUpgrade(old)).toBe(true);
+    expect(all).not.toMatch(/SMT|Fib/);
+    expect(next.components.some((c) => c.id === "c-smt" || c.id === "c-fib05")).toBe(false);
+    expect(next.entryModels.some((m) => m.id === "m-smt-qml")).toBe(false);
+  });
+  it("adds the playbook and is idempotent", () => {
+    expect(next.components.map((c) => c.id)).toEqual(expect.arrayContaining(TOPG_COMPONENTS.map((c) => c.id)));
+    expect(next.entryModels.map((m) => m.id)).toEqual(expect.arrayContaining(TOPG_MODELS.map((m) => m.id)));
     expect(next.rules.map((r) => r.number)).toEqual(next.rules.map((_, i) => i + 1));
     expect(next.tpRule).toMatch(/last confirmed high/);
-    expect(next.components.find((c) => c.id === "c-qml")?.description).toMatch(/A\+\+/);
-    expect(playbookDiff(next)).toEqual({ components: [], models: [], rules: [] });
-    expect(applyPlaybook(next)).toEqual(next);
+    expect(needsTopgUpgrade(next)).toBe(false);
+    expect(upgradeToTopg(next)).toEqual(next);
+    expect(needsTopgUpgrade(v)).toBe(false);
   });
-  it("keeps the trader's own edits and skips models whose components were deleted", () => {
-    const edited = { ...old, tpRule: "My TP", components: old.components.filter((c) => c.id !== "c-dtdb").map((c) => (c.id === "c-qml" ? { ...c, description: "mine" } : c)) };
-    const next = applyPlaybook(edited);
-    expect(next.tpRule).toBe("My TP");
-    expect(next.components.find((c) => c.id === "c-qml")?.description).toBe("mine");
-    expect(next.entryModels.some((m) => m.id === "pb-m-dtdb")).toBe(false);
+  it("keeps the trader's own rules, images and custom items", () => {
+    expect(next.rules.find((r) => r.id === "r1")?.text).toBe("Max 2 trades, stop after a win (my wording)");
+    expect(next.rules.find((r) => r.id === "r2")?.text).toBe("Trade only inside the allowed session windows");
+    expect(next.rules.some((r) => r.id === "r-mine")).toBe(true);
+    expect(next.components.find((c) => c.id === "c-qml")?.exampleImage).toBe("data:image/png;base64,x");
+    expect(next.entryModels.find((m) => m.id === "m-mine")?.requiredComponentIds).toEqual(["c-mine"]);
+    expect(next.sessions).toEqual(old.sessions);
   });
   it("MTF conditions", () => {
     expect(mtfCondition("bull", "bull", "bull").condition).toBe(1);

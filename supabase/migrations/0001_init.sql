@@ -197,7 +197,7 @@ create table public.screenshots (
   id uuid primary key,
   trade_id uuid not null references public.trades (id) on delete cascade,
   slot text not null check (slot in ('before', 'after', 'extra')),
-  label text check (label in ('HTF', 'MTA', 'SMT pair', 'Entry TF', 'Management', 'Other')),
+  label text check (label in ('HTF', 'MTA', 'LTF confirmation', 'Entry TF', 'Management', 'Other')),
   storage_path text not null,
   thumb_path text not null,
   caption text,

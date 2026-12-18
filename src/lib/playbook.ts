@@ -1,4 +1,5 @@
-import type { EntryModel, Rule, StrategyComponent, StrategyVersion } from "./types";
+import type { StrategyVersion } from "./types";
+import { TOPG_COMPONENTS, TOPG_DESCRIPTION, TOPG_MODELS, TOPG_RULES, TOPG_SL_RULE, TOPG_TP_RULE } from "./seed";
 
 // Notes from the "TopG Forex" course PDF (Trader Mindspace, lectures 1–10).
 // The Smart Money Concepts lecture (6th: FVG / IPDA, tap & go, order blocks,
@@ -372,76 +373,72 @@ export function mtfCondition(d: Bias, h4: Bias, h1: Bias): MtfAdvice {
   return { title: "Not a playbook condition", follow: "4H disagrees with the daily while 1H agrees: wait for 4H and daily to align", confirm: "No trade" };
 }
 
-// ── Blueprint additions ─────────────────────────────────────────────────────
+// ── Upgrade an older blueprint to the TOPG playbook ─────────────────────────
 
-export const PLAYBOOK_COMPONENTS: StrategyComponent[] = [
-  { id: "pb-ltfconf", name: "LTF confirmation", description: "Confirmation on the lower timeframe before entry. 1H level → 5m candle, 15m level → 1m candle. Big zone: 1D → 1H CHOCH, 4H → 5m CHOCH, 1H → 1m CHOCH.", type: "required", weight: 4 },
-  { id: "pb-choch", name: "CHOCH confirmed", description: "2 candles close beyond the last resistance (bullish) or last support (bearish). The 1st candle must be in the new direction.", type: "bonus", weight: 3 },
-  { id: "pb-rbs", name: "RBS / SBR level", description: "Resistance becomes support (buys) or support becomes resistance (sells) at the CHOCH level. Mark wick + 1% of body.", type: "optional", weight: 2 },
-  { id: "pb-iss", name: "Internal structure shift", description: "5-wave CHOCH with 2-candle retracements inside the last impulse; trade from the level 3–4 wick. 1H preferred; 15m on gold.", type: "bonus", weight: 3 },
-  { id: "pb-sd", name: "Supply / demand zone", description: "Opposite candle before the impulse. Supply: green candle, open → high. Demand: red candle, open → low. Usually near TJL 2.", type: "bonus", weight: 2 },
-  { id: "pb-engulf", name: "Engulfing retracement", description: "Big candle engulfs 1 big or 2+ small candles. 4H and daily only; 20–30% probability.", type: "optional", weight: 1 },
-  { id: "pb-dchoch", name: "Double CHOCH level", description: "After a double CHOCH, wait and mark one more level; trade from every level in the new direction. 20–30% probability.", type: "optional", weight: 1 },
-];
+/** Items from the first draft (SMT divergence, Fib levels) that aren't part of TOPG. */
+const RETIRED = new Set(["c-smt", "c-fib05", "c-fib15", "c-2cr", "m-smt-qml", "m-smt-dtdb", "m-smt-tjl", "m-2cr", "pb-r-bias"]);
+const NOT_TOPG = /\bSMT\b|\bfib\b|placeholder/i;
+/** The trader's own daily, session and risk rules: never replaced. */
+const OWN_RULES = new Set(["r1", "r3", "r4", "r6", "r8", "r10"]);
 
-export const PLAYBOOK_MODELS: EntryModel[] = [
-  { id: "pb-m-app", name: "CHOCH → A++ (QML)", description: "After a confirmed CHOCH, enter at the A++ / QML level (smallest SL, best setup) on LTF confirmation.", requiredComponentIds: ["pb-choch", "c-qml", "pb-ltfconf"] },
-  { id: "pb-m-rbs", name: "CHOCH → RBS / SBR", description: "After a confirmed CHOCH, enter at the RBS (buys) or SBR (sells) level on LTF confirmation.", requiredComponentIds: ["pb-choch", "pb-rbs", "pb-ltfconf"] },
-  { id: "pb-m-dtdb", name: "CHOCH → DB / DT level", description: "After a confirmed CHOCH, enter at the double bottom (buys) or double top (sells) level on LTF confirmation.", requiredComponentIds: ["pb-choch", "c-dtdb", "pb-ltfconf"] },
-  { id: "pb-m-tjl2", name: "TJL 2 (A+ setup)", description: "Once a new high or low is confirmed, enter at TJL 2 (the last support / resistance) on LTF confirmation.", requiredComponentIds: ["c-tjl", "pb-ltfconf"] },
-  { id: "pb-m-sd", name: "Supply / demand", description: "Enter at a pending supply or demand zone on the confirmation from the table.", requiredComponentIds: ["pb-sd", "pb-ltfconf"] },
-  { id: "pb-m-iss", name: "ISS levels 3–4", description: "After a 5-wave CHOCH inside the last impulse, enter from the level 3–4 wick.", requiredComponentIds: ["pb-iss", "pb-ltfconf"] },
-];
+/** True while `v` still has retired items or lacks part of the playbook. */
+export function needsTopgUpgrade(v: StrategyVersion): boolean {
+  const ids = new Set([...v.components, ...v.entryModels, ...v.rules].map((x) => x.id));
+  if ([...ids].some((id) => RETIRED.has(id))) return true;
+  if ([...TOPG_COMPONENTS, ...TOPG_MODELS, ...TOPG_RULES].some((x) => !ids.has(x.id))) return true;
+  return [v.description, v.slRule, v.tpRule, ...v.rules.map((r) => r.text), ...v.components.map((c) => `${c.name} ${c.description}`)].some((t) => NOT_TOPG.test(t));
+}
 
-type NewRule = Omit<Rule, "id" | "number"> & { id: string };
-export const PLAYBOOK_RULES: NewRule[] = [
-  { id: "pb-r-retrace", text: "Never trade the retracement; trade with the impulse", category: "Entry", severity: "Critical", checkMethod: "Manual" },
-  { id: "pb-r-confirm", text: "Never place a trade without LTF confirmation (see the confirmation table)", category: "Entry", severity: "Critical", checkMethod: "Manual" },
-  { id: "pb-r-bias", text: "Decide bias on 1H or higher only: start Daily → 4H → 1H and name the MTF condition", category: "Pre-trade", severity: "Major", checkMethod: "Manual" },
-  { id: "pb-r-wait", text: "Wait for your level; don't chase price", category: "Entry", severity: "Major", checkMethod: "Manual" },
-  { id: "pb-r-wick", text: "Mark every level from the wick plus 1% of the body", category: "Pre-trade", severity: "Minor", checkMethod: "Manual" },
-  { id: "pb-r-tp", text: "TP buys at the last confirmed high, sells at the last confirmed low", category: "Management", severity: "Major", checkMethod: "Manual" },
-  { id: "pb-r-half", text: "If the 1st trade loses, the 2nd uses half the lots; after the 2nd trade, stop for the day", category: "Risk", severity: "Major", checkMethod: "Manual" },
-];
+/**
+ * Rebuild a blueprint around the TOPG playbook: drop SMT / Fib items, add the
+ * playbook's components, entry models and rules, and keep the trader's own
+ * rules, sessions, risk numbers, example images and custom additions.
+ */
+export function upgradeToTopg(v: StrategyVersion): StrategyVersion {
+  const canonicalIds = new Set([...TOPG_COMPONENTS, ...TOPG_MODELS, ...TOPG_RULES].map((x) => x.id));
+  const custom = <T extends { id: string }>(xs: T[]) => xs.filter((x) => !RETIRED.has(x.id) && !canonicalIds.has(x.id));
+  const oldC = new Map(v.components.map((c) => [c.id, c]));
+  const oldM = new Map(v.entryModels.map((m) => [m.id, m]));
+  const oldR = new Map(v.rules.map((r) => [r.id, r]));
 
-export const PLAYBOOK_TP_RULE = "Buys: TP at the last confirmed high. Sells: TP at the last confirmed low.";
-const OLD_SEED_TP = "TP1 at the 1:2 extension; TP2 at the opposing liquidity (placeholder).";
+  const components = [
+    ...TOPG_COMPONENTS.map((c) => ({ ...c, exampleImage: oldC.get(c.id)?.exampleImage })),
+    ...custom(v.components).filter((c) => !NOT_TOPG.test(`${c.name} ${c.description}`)),
+  ];
+  const componentIds = new Set(components.map((c) => c.id));
+  const entryModels = [
+    ...TOPG_MODELS.map((m) => ({ ...m, requiredComponentIds: [...m.requiredComponentIds], exampleImage: oldM.get(m.id)?.exampleImage })),
+    ...custom(v.entryModels)
+      .filter((m) => !NOT_TOPG.test(`${m.name} ${m.description}`))
+      .map((m) => ({ ...m, requiredComponentIds: m.requiredComponentIds.filter((id) => componentIds.has(id)) })),
+  ];
+  const rules = [
+    ...TOPG_RULES.map((r) => {
+      const mine = oldR.get(r.id);
+      return mine && (OWN_RULES.has(r.id) || !NOT_TOPG.test(mine.text)) && mine.text !== "Do MTA and identify the trend before trading" ? { ...mine } : { ...r };
+    }),
+    ...custom(v.rules).filter((r) => !NOT_TOPG.test(r.text)),
+  ].map((r, i) => ({ ...r, number: i + 1 }));
 
-/** Fuller descriptions for the seed components, from the course notes. */
-export const PLAYBOOK_DESCRIPTIONS: Record<string, { old: string; next: string }> = {
-  "c-mta": { old: "Trend identified with multi-timeframe analysis before entry.", next: "Daily → 4H → 1H. Major trend from 4H and daily only; never decide bias below 1H. Name the MTF condition (1 aligned, 2 1H against, 3 1H+4H against daily)." },
-  "c-tjl": { old: "TJL structure present.", next: "Trend joining level: in a 1-2-3 move, level 1 is TJL 1 and level 2 (last support / resistance) is TJL 2, the A+ setup. Active only after a new high / low is confirmed." },
-  "c-qml": { old: "Quasimodo level present.", next: "QML is the A++ level drawn after a CHOCH: the best setup, offering the smallest stop loss. Mark wick + 1% of body." },
-  "c-dtdb": { old: "Double top or double bottom at the reaction point.", next: "DB level (after a bullish CHOCH) or DT level (after a bearish CHOCH): the 3rd level, at the extreme point 3." },
-  "c-2cr": { old: "Two-candle retracement into the entry zone.", next: "Two consecutive opposite candles; the 2nd body closes beyond the 1st candle's wick. Confirms the high (bullish) or low (bearish)." },
-};
-
-/** What adding the playbook to `v` would add. */
-export function playbookDiff(v: StrategyVersion) {
-  const has = (ids: string[], id: string) => ids.includes(id);
   return {
-    components: PLAYBOOK_COMPONENTS.filter((c) => !has(v.components.map((x) => x.id), c.id)),
-    models: PLAYBOOK_MODELS.filter((m) => !has(v.entryModels.map((x) => x.id), m.id)),
-    rules: PLAYBOOK_RULES.filter((r) => !has(v.rules.map((x) => x.id), r.id)),
+    ...v,
+    description: NOT_TOPG.test(v.description) ? TOPG_DESCRIPTION : v.description,
+    slRule: NOT_TOPG.test(v.slRule) ? TOPG_SL_RULE : v.slRule,
+    tpRule: NOT_TOPG.test(v.tpRule) ? TOPG_TP_RULE : v.tpRule,
+    components: components.map((c) => (c.exampleImage ? c : (({ exampleImage: _e, ...rest }) => rest)(c))),
+    entryModels: entryModels.map((m) => (m.exampleImage ? m : (({ exampleImage: _e, ...rest }) => rest)(m))),
+    rules,
   };
 }
 
-/** Merge the playbook into a blueprint without touching anything the trader changed. */
-export function applyPlaybook(v: StrategyVersion): StrategyVersion {
-  const diff = playbookDiff(v);
-  const componentIds = new Set([...v.components, ...diff.components].map((c) => c.id));
+/** What the upgrade adds and removes, for the Blueprint banner. */
+export function topgUpgradeSummary(v: StrategyVersion) {
+  const next = upgradeToTopg(v);
+  const ids = (xs: { id: string }[]) => new Set(xs.map((x) => x.id));
+  const before = ids([...v.components, ...v.entryModels, ...v.rules]);
+  const after = ids([...next.components, ...next.entryModels, ...next.rules]);
   return {
-    ...v,
-    tpRule: v.tpRule === OLD_SEED_TP ? PLAYBOOK_TP_RULE : v.tpRule,
-    components: [
-      ...v.components.map((c) => {
-        const d = PLAYBOOK_DESCRIPTIONS[c.id];
-        return d && c.description === d.old ? { ...c, description: d.next } : c;
-      }),
-      ...diff.components,
-    ],
-    // Skip a model whose components the trader deleted.
-    entryModels: [...v.entryModels, ...diff.models.filter((m) => m.requiredComponentIds.every((id) => componentIds.has(id)))],
-    rules: [...v.rules, ...diff.rules.map((r, i) => ({ ...r, number: v.rules.length + i + 1 }))],
+    added: [...after].filter((id) => !before.has(id)).length,
+    removed: [...before].filter((id) => !after.has(id)).length,
   };
 }

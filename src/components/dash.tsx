@@ -47,7 +47,7 @@ export function ActivityRow({ t }: { t: Trade; currency?: string }) {
   const pnl = Number(t.pnl ?? 0);
   const missed = t.entryType === "missed";
   return (
-    <Link href={`/journal?open=${t.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-panel-2/60 px-4 py-3.5 transition hover:border-faint sm:px-5">
+    <Link href={`/trades?open=${t.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-panel-2/60 px-4 py-3.5 transition hover:border-faint sm:px-5">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2.5">
           <Coin />

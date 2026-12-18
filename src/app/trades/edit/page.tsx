@@ -6,7 +6,9 @@ import { repo } from "@/lib/db";
 import { TradeForm } from "@/components/TradeForm";
 import type { DraftShot } from "@/components/Screenshots";
 import type { Trade } from "@/lib/types";
-import { Empty } from "@/components/ui";
+import Link from "next/link";
+import { NotebookPen } from "lucide-react";
+import { Button, Empty } from "@/components/ui";
 
 function EditTrade() {
   const id = useSearchParams().get("id") ?? "";
@@ -24,8 +26,10 @@ function EditTrade() {
       initial={data.trade}
       initialShots={data.shots}
       isNew={false}
+      mode="trade"
+      headerExtra={<Link href={`/journal?id=${data.trade.id}`}><Button type="button" size="sm" variant="soft"><NotebookPen />Journal</Button></Link>}
       onCancel={() => router.back()}
-      onSaved={(tid) => router.push(`/journal?open=${tid}`)}
+      onSaved={(tid) => router.push(`/trades?open=${tid}`)}
     />
   );
 }

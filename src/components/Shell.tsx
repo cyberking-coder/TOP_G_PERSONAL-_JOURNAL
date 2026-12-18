@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import {
-  BarChart3, BookOpen, Briefcase, CalendarCheck, ChevronDown, ChevronRight, Clock, Flame, Layers, LayoutGrid, LogOut, Moon, Plus, Search, Settings as SettingsIcon, ShieldCheck, Sun,
+  BarChart3, BookOpen, Briefcase, NotebookPen, CalendarCheck, ChevronDown, ChevronRight, Clock, Flame, Layers, LayoutGrid, LogOut, Moon, Plus, Search, Settings as SettingsIcon, ShieldCheck, Sun,
 } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { streaks } from "@/lib/analytics";
@@ -13,19 +13,21 @@ import { RulesGate } from "./RulesGate";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutGrid },
-  { href: "/journal", label: "Trades", icon: Briefcase },
+  { href: "/trades", label: "Trades", icon: Briefcase },
+  { href: "/journal", label: "Journal", icon: NotebookPen },
   { href: "/analytics", label: "Analysis", icon: BarChart3 },
   { href: "/plan", label: "Daily Plan", icon: CalendarCheck },
   { href: "/blueprint", label: "Blueprint", icon: Layers },
   { href: "/playbook", label: "Playbook", icon: BookOpen },
 ];
-const MOBILE_NAV = [NAV[0], NAV[1], { href: "/trades/new", label: "Add", icon: Plus }, NAV[2], NAV[4]];
+const MOBILE_NAV = [NAV[0], NAV[1], { href: "/trades/new", label: "Add", icon: Plus }, NAV[2], NAV[3]];
 
 const TITLES: [string, string][] = [
-  ["/journal", "Trades"],
+  ["/journal", "Journal"],
   ["/analytics", "Analysis"],
   ["/trades/new", "Add Trade"],
-  ["/trades/edit", "Trade Journal"],
+  ["/trades/edit", "Edit Trade"],
+  ["/trades", "Trades"],
   ["/plan", "Daily Plan"],
   ["/blueprint", "Blueprint"],
   ["/playbook", "Playbook"],
@@ -135,7 +137,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const streak = streaks(trades).currentClean;
   const search = (e: React.FormEvent) => {
     e.preventDefault();
-    router.push(`/journal?q=${encodeURIComponent(q.trim())}`);
+    router.push(`/trades?q=${encodeURIComponent(q.trim())}`);
   };
 
   return (

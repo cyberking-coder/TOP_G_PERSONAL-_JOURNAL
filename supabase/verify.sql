@@ -22,6 +22,8 @@ select item, ok from (values
   ('11 signed-in users can run create_strategy_version', has_function_privilege('authenticated', 'public.create_strategy_version(jsonb)', 'execute')),
   ('12 signed-in users cannot run upsert_trade',    not has_function_privilege('authenticated', 'public.upsert_trade(jsonb)', 'execute')),
   ('13 server key can run upsert_trade',            has_function_privilege('service_role', 'public.upsert_trade(jsonb)', 'execute')),
-  ('14 screenshots bucket exists and is private',   exists (select 1 from storage.buckets where id = 'screenshots' and not public))
+  ('14 screenshots bucket exists and is private',   exists (select 1 from storage.buckets where id = 'screenshots' and not public)),
+  ('15 migration 0003 ran (LTF confirmation label)', exists (select 1 from pg_constraint where conname = 'screenshots_label_check'
+                                                    and pg_get_constraintdef(oid) like '%LTF confirmation%'))
 ) as t(item, ok)
 order by item;

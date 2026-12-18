@@ -11,7 +11,7 @@ import { fmtMoney, fmtR } from "@/lib/calc";
 import { gradeSetup } from "@/lib/grading";
 import { durationMinutes, formatDuration, utcIsoToIst } from "@/lib/time";
 import { BeforeAfterViewer } from "./Screenshots";
-import { Award, BarChart3, BookOpen, FileDown, Pencil, PencilLine, Scale, Target, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
+import { NotebookPen, Award, BarChart3, BookOpen, FileDown, Pencil, PencilLine, Scale, Target, Trash2, TrendingDown, TrendingUp, X } from "lucide-react";
 import { Button, Coin, ComplianceBadge, Tag, useBlobUrl } from "./ui";
 
 const EXIT: Record<string, string> = { tp: "TP hit", sl: "SL hit", be: "Breakeven", manual: "Manual close", partial: "Partial then SL/TP" };
@@ -131,7 +131,8 @@ export function TradeDetail({ trade: t, version: v, onClose, onDeleted, printMod
 
       {!printMode && (
         <div className="no-print flex flex-wrap justify-end gap-2">
-          <Link href={`/trades/edit?id=${t.id}`}><Button size="sm" variant="primary"><Pencil />Edit</Button></Link>
+          <Link href={`/journal?id=${t.id}`}><Button size="sm" variant="primary"><NotebookPen />Journal</Button></Link>
+          <Link href={`/trades/edit?id=${t.id}`}><Button size="sm"><Pencil />Edit trade</Button></Link>
           <Link href={`/trades/print?id=${t.id}`} target="_blank"><Button size="sm"><FileDown />PDF</Button></Link>
           <Button size="sm" variant="danger" onClick={async () => {
             if (!confirm(`Delete ${tradeCode(t.seq)} and its screenshots? This can't be undone.`)) return;
@@ -170,7 +171,7 @@ export function TradeDetail({ trade: t, version: v, onClose, onDeleted, printMod
             {journaled === 0 ? (
               <div className="py-4 text-center">
                 <p className="mb-4 text-sm text-muted">No journal entry for this trade</p>
-                {!printMode && <Link href={`/trades/edit?id=${t.id}#sec-f`}><Button variant="primary" className="w-full">Add Journal Entry</Button></Link>}
+                {!printMode && <Link href={`/journal?id=${t.id}`}><Button variant="primary" className="w-full">Add Journal Entry</Button></Link>}
               </div>
             ) : (
               <div className="flex flex-col gap-3 text-sm">

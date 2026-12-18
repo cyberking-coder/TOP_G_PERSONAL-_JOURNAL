@@ -2,13 +2,15 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { Activity, ArrowRight, Banknote, FileText, LineChart, ShieldCheck, Sparkles, Target, Trophy, Wallet } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Activity, ArrowRight, Banknote, CircleCheck, Clock, HeartPulse, LineChart, NotebookPen, Plus, ShieldCheck, Sparkles, Target, TriangleAlert, Trophy, Wallet } from "lucide-react";
+import type { SessionWindow, Trade } from "@/lib/types";
 import { useApp } from "@/lib/store";
-import { addDays, todayIst } from "@/lib/time";
+import { tradeCode } from "@/lib/factory";
+import { addDays, dayOfWeek, inWindow, nowIstTime, todayIst, toMinutes } from "@/lib/time";
 import { fmtMoney, fmtR } from "@/lib/calc";
 import * as A from "@/lib/analytics";
-import { Button, Card, Coin, Empty, ProgressBar, Segmented, Stat, Tag } from "@/components/ui";
+import { Button, Card, Empty, ProgressBar, Segmented, Stat, Tag } from "@/components/ui";
 import { MonthCalendar, PerformanceChart } from "@/components/charts";
 import { ActivityRow, StatsTable } from "@/components/dash";
 
@@ -21,6 +23,137 @@ function LinkFooter({ href, children }: { href: string; children: React.ReactNod
         {children} <ArrowRight className="h-4 w-4" />
       </Link>
     </div>
+  );
+}
+
+
+interface TagRow { key: string; count: number; wins: number; pnl: number }
+
+function tagStats(trades: Trade[], pick: (t: Trade) => string[]): TagRow[] {
+  const m = new Map<string, TagRow>();
+  for (const t of trades) {
+    const res = A.isResult(t);
+    const pnl = res ? Number(t.pnl ?? 0) : 0;
+    for (const tag of pick(t)) {
+      const r = m.get(tag) ?? { key: tag, count: 0, wins: 0, pnl: 0 };
+      r.count++;
+      if (res && pnl > 0) r.wins++;
+      r.pnl += pnl;
+      m.set(tag, r);
+    }
+  }
+  return [...m.values()].sort((a, b) => a.pnl - b.pnl || b.count - a.count).slice(0, 6);
+}
+
+function TagTable({ rows, empty, showWin }: { rows: TagRow[]; empty: string; showWin?: boolean }) {
+  if (!rows.length) return <p className="text-sm text-muted">{empty}</p>;
+  const max = Math.max(...rows.map((r) => r.count));
+  return (
+    <ol className="flex flex-col">
+      {rows.map((r) => (
+        <li key={r.key} className="flex items-center gap-3 border-t border-line py-2.5 text-sm first:border-0">
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium" title={r.key}>{r.key}</div>
+            <div className="mt-1.5 h-1.5 rounded-full bg-panel-2"><div className="h-full rounded-full bg-accent/60" style={{ width: `${(r.count / max) * 100}%` }} /></div>
+          </div>
+          <Tag>{r.count}×</Tag>
+          {showWin && <span className="w-12 text-right text-xs tabular-nums text-muted">{r.count ? Math.round((r.wins / r.count) * 100) : 0}% W</span>}
+          <span className={clsx("w-24 text-right font-semibold tabular-nums", r.pnl < 0 ? "text-loss" : r.pnl > 0 ? "text-profit" : "")}>{fmtMoney(r.pnl)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const fmtIn = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
+
+/** Where the IST clock sits against the blueprint's session windows. */
+function sessionNow(sessions: SessionWindow[], time: string) {
+  const now = toMinutes(time);
+  const current = sessions.find((w) => inWindow(time, w));
+  const next = sessions
+    .filter((w) => w.allowed && w !== current)
+    .map((w) => ({ w, in: (toMinutes(w.startIst) - now + 1440) % 1440 }))
+    .sort((a, b) => a.in - b.in)[0];
+  const endsIn = current ? (toMinutes(current.endIst) - now + 1440) % 1440 : 0;
+  return { current, endsIn, next };
+}
+
+function greeting(time: string) {
+  const h = Number(time.slice(0, 2));
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+function TodayHero() {
+  const { trades, current, account, ackedToday } = useApp();
+  const [time, setTime] = useState(() => nowIstTime());
+  useEffect(() => {
+    const id = setInterval(() => setTime(nowIstTime()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  const today = todayIst();
+  const todays = trades.filter((t) => t.date === today && t.entryType !== "missed");
+  const max = current?.maxTradesPerDay ?? 2;
+  const won = todays.some((t) => t.status === "closed" && Number(t.pnl ?? 0) > 0);
+  const done = won || todays.length >= max;
+  const pnl = todays.reduce((s, t) => s + (A.isResult(t) ? Number(t.pnl ?? 0) : 0), 0);
+  const open = todays.filter((t) => t.status === "open").length;
+  const pending = trades.filter((t) => t.completenessPct < 100).length;
+  const s = sessionNow(current?.sessions ?? [], time);
+
+  let status: { tone: "profit" | "loss" | "warn" | "muted"; title: string; sub: string };
+  if (done) status = { tone: won ? "profit" : "warn", title: won ? "Win booked. Done for today." : "Max trades taken. Done for today.", sub: won ? "Rule 1: no more trades after the first win." : `Rule 1: max ${max} trades a day.` };
+  else if (s.current && s.current.allowed) status = { tone: "profit", title: `${s.current.name} session is open`, sub: `Closes in ${fmtIn(s.endsIn)} (${s.current.endIst} IST)` };
+  else if (s.current) status = { tone: "loss", title: `${s.current.name}: don't trade`, sub: s.next ? `Next: ${s.next.w.name} at ${s.next.w.startIst} IST, in ${fmtIn(s.next.in)}` : "This session is blocked in your blueprint." };
+  else status = { tone: "muted", title: "Outside your sessions", sub: s.next ? `Next: ${s.next.w.name} at ${s.next.w.startIst} IST, in ${fmtIn(s.next.in)}` : "No allowed session set in your blueprint." };
+
+  const dot = { profit: "bg-profit", loss: "bg-loss", warn: "bg-warn", muted: "bg-faint" }[status.tone];
+
+  return (
+    <section className="surface relative overflow-hidden p-5 sm:p-7">
+      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-accent/10 blur-3xl" />
+      <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <div className="text-[13px] font-medium text-muted">{dayOfWeek(today)}, {today} · {time} IST</div>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{greeting(time)}, trader</h1>
+          <div className="mt-3 flex items-start gap-2.5">
+            <span className={clsx("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", dot, status.tone === "profit" && !done && "animate-pulse")} />
+            <div>
+              <div className="text-[15px] font-semibold">{status.title}</div>
+              <div className="text-[13px] text-muted">{status.sub}</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:w-[560px]">
+          <div className="rounded-2xl border border-line bg-panel-2/60 p-3.5">
+            <div className="label">Trades today</div>
+            <div className="mt-1 text-2xl font-bold tabular-nums">{todays.length}<span className="text-base text-muted">/{max}</span></div>
+            <div className="mt-2 flex gap-1">{Array.from({ length: max }, (_, i) => <span key={i} className={clsx("h-1.5 flex-1 rounded-full", i < todays.length ? (done ? "bg-warn" : "bg-accent") : "bg-panel")} />)}</div>
+          </div>
+          <div className="rounded-2xl border border-line bg-panel-2/60 p-3.5">
+            <div className="label">Today P&amp;L</div>
+            <div className={clsx("mt-1 truncate text-2xl font-bold tabular-nums", pnl > 0 ? "text-profit" : pnl < 0 ? "text-loss" : "")}>{fmtMoney(pnl, account?.currency)}</div>
+            <div className="mt-1 text-xs text-muted">{open ? `${open} open` : "No open trades"}</div>
+          </div>
+          <Link href="/journal" className={clsx("rounded-2xl border p-3.5 transition", pending ? "border-warn/30 bg-warn/5 hover:border-warn/60" : "border-line bg-panel-2/60 hover:border-faint")}>
+            <div className="label">To journal</div>
+            <div className={clsx("mt-1 text-2xl font-bold tabular-nums", pending && "text-warn")}>{pending}</div>
+            <div className="mt-1 text-xs text-muted">{pending ? "Open journal →" : "All caught up"}</div>
+          </Link>
+          <div className="rounded-2xl border border-line bg-panel-2/60 p-3.5">
+            <div className="label">Rules</div>
+            <div className={clsx("mt-1 text-[17px] font-bold leading-8", ackedToday ? "text-profit" : "text-warn")}>{ackedToday ? "Read ✓" : "Not read"}</div>
+            <div className="mt-1 text-xs text-muted">{ackedToday ? "Acknowledged today" : "Read before trading"}</div>
+          </div>
+        </div>
+      </div>
+      <div className="relative mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
+        <Link href="/trades/new"><Button variant={done ? "ghost" : "primary"}><Plus className="h-4 w-4" />Add trade</Button></Link>
+        <Link href="/plan"><Button><Clock className="h-4 w-4" />Daily plan</Button></Link>
+        <Link href="/playbook"><Button variant="ghost"><Sparkles className="h-4 w-4" />Playbook</Button></Link>
+      </div>
+    </section>
   );
 }
 
@@ -56,7 +189,9 @@ export default function Dashboard() {
   const days = A.byDay(trades);
   const recent = [...trades].sort((a, b) => b.entryAtUtc.localeCompare(a.entryAtUtc)).slice(0, 5);
   const open = trades.filter((t) => t.entryType !== "missed" && t.status === "open");
-  const top = A.groupBy(scoped.filter((t) => t.entryType !== "missed"), (t) => modelName(t.entryModelId, t.versionId)).filter((g) => g.count).slice(0, 4);
+  const toJournal = [...trades].filter((t) => t.completenessPct < 100).sort((a, b) => b.entryAtUtc.localeCompare(a.entryAtUtc));
+  const mistakes = tagStats(scoped, (t) => t.mistakes);
+  const emotions = tagStats(scoped, (t) => [...new Set([...t.emotionsBefore, ...t.emotionsDuring])]);
   const clean = scoped.filter((t) => t.badge === "clean" && t.entryType !== "missed").length;
 
   if (trades.length === 0) {
@@ -75,15 +210,18 @@ export default function Dashboard() {
 
   return (
     <div className="flex flex-col gap-6 lg:gap-8">
+      <TodayHero />
+
       {/* KPI row */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-6">
-        <Stat label="Total P&L" value={fmtMoney(k.totalPnl, currency)} tone={tone(k.totalPnl)} icon={<Wallet />}
-          sub={<Link href="/journal" className="inline-flex items-center gap-1 text-accent"><ArrowRight className="h-3.5 w-3.5" />{k.count} trades</Link>} />
-        <Stat label="Compliance" value={`${k.compliance}%`} icon={<Activity />} iconTone="gold" sub={`${clean} clean trade${clean === 1 ? "" : "s"}`} />
-        <Stat label="Expectancy" value={fmtR(k.expectancyR)} tone={k.expectancyR !== undefined ? tone(k.expectancyR) : undefined} icon={<Banknote />} sub={`${ds.count} closed trades`} />
-        <Stat label="Win rate" value={`${k.winRate.toFixed(0)}%`} icon={<Trophy />}>
-          <div className="mt-3 max-w-[190px]"><ProgressBar pct={k.winRate} label="Win rate" /></div>
+      <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 xl:grid-cols-4 xl:gap-6">
+        <Stat label="Net P&L" value={fmtMoney(k.totalPnl, currency)} tone={tone(k.totalPnl)} icon={<Wallet />}
+          sub={<Link href="/trades" className="inline-flex items-center gap-1 text-accent"><ArrowRight className="h-3.5 w-3.5" />{k.count} trades</Link>} />
+        <Stat label="Win rate" value={`${k.winRate.toFixed(0)}%`} icon={<Trophy />} sub={`${ds.count} closed`}>
+          <div className="mt-2 max-w-[190px]"><ProgressBar pct={k.winRate} label="Win rate" /></div>
         </Stat>
+        <Stat label="Expectancy" value={fmtR(k.expectancyR)} tone={k.expectancyR !== undefined ? tone(k.expectancyR) : undefined} icon={<Banknote />} iconTone="teal"
+          sub={`Profit factor ${k.profitFactor === undefined ? "—" : k.profitFactor === Infinity ? "∞" : k.profitFactor.toFixed(2)}`} />
+        <Stat label="Rules followed" value={`${k.compliance}%`} icon={<Activity />} iconTone="gold" sub={`${clean} clean trade${clean === 1 ? "" : "s"}`} />
       </div>
 
       {/* Performance + Monthly calendar */}
@@ -108,64 +246,41 @@ export default function Dashboard() {
         </section>
       </div>
 
-      {/* Open positions + recent activity */}
-      <div className="grid gap-6 xl:grid-cols-2 xl:gap-8">
-        <Card title={<span className="text-lg">Open Positions</span>} action={open.length ? <Tag>{open.length} open</Tag> : undefined}>
-          {open.length === 0 ? (
-            <div className="flex h-[150px] items-center justify-center gap-4 rounded-2xl border border-dashed border-line bg-panel-2/40 text-muted">
-              <FileText className="h-10 w-10 text-faint" strokeWidth={1.3} />
-              <span className="text-base">No open positions</span>
+      {/* Journal queue + recent activity */}
+      <div className="grid gap-6 xl:grid-cols-2 xl:gap-8 [&>*]:min-w-0">
+        <Card title={<span className="text-lg">Journal queue</span>} icon={<NotebookPen />}
+          action={toJournal.length ? <Tag tone="warn">{toJournal.length} to journal</Tag> : <Tag tone="accent">All done</Tag>}>
+          {toJournal.length === 0 ? (
+            <div className="flex h-[150px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-panel-2/40 text-center text-muted">
+              <CircleCheck className="h-9 w-9 text-accent" strokeWidth={1.5} />
+              <span className="text-base">Every trade is journaled. Good discipline.</span>
             </div>
           ) : (
-            <div className="flex flex-col gap-3">{open.slice(0, 4).map((t) => <ActivityRow key={t.id} t={t} currency={currency} />)}</div>
-          )}
-          <LinkFooter href="/journal">View All Positions</LinkFooter>
-        </Card>
-
-        <Card title={<span className="text-lg">Recent Activity</span>} action={<span className="rounded-lg border border-line bg-panel-2 px-3 py-1 text-[13px] text-muted">{trades.length} trades</span>}>
-          <div className="flex flex-col gap-3">{recent.map((t) => <ActivityRow key={t.id} t={t} currency={currency} />)}</div>
-          <LinkFooter href="/journal">View All Activity</LinkFooter>
-        </Card>
-      </div>
-
-      {/* Top performers + quick stats */}
-      <div className="grid gap-6 xl:grid-cols-2 xl:gap-8">
-        <Card title={<span className="text-lg">Top Performers</span>} sub="By entry model">
-          {top.length === 0 ? <p className="text-sm text-muted">No closed trades in this period.</p> : (
-            <div className="flex flex-wrap gap-3">
-              {top.map((g, i) => (
-                <div key={g.key} className="w-[170px] rounded-2xl border border-line bg-panel-2/60 p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[11px] font-bold text-accent">#{i + 1}</span>
-                    <Coin />
+            <div className="flex flex-col gap-3">
+              {toJournal.slice(0, 4).map((t) => (
+                <Link key={t.id} href={`/journal?id=${t.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-panel-2/60 px-4 py-3 transition hover:border-warn/50">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[15px] font-bold">{tradeCode(t.seq)}</span>
+                      <Tag tone={t.direction === "long" ? "accent" : "loss"} className="uppercase">{t.direction}</Tag>
+                      {t.entryType === "missed" && <Tag>Missed</Tag>}
+                    </div>
+                    <div className="mt-1 text-[13px] text-muted">{t.date} · {t.session}</div>
                   </div>
-                  <div className="mt-3 truncate text-[15px] font-bold" title={g.key}>{g.key}</div>
-                  <div className="text-[13px] text-muted">{g.count} trade{g.count === 1 ? "" : "s"}</div>
-                  <div className={clsx("mt-2 text-lg font-bold tabular-nums", g.totalPnl > 0 ? "text-profit" : g.totalPnl < 0 ? "text-loss" : "")}>{fmtMoney(g.totalPnl)}</div>
-                </div>
+                  <div className="w-24">
+                    <div className="mb-1 text-right text-xs font-semibold text-warn">{t.completenessPct}%</div>
+                    <ProgressBar pct={t.completenessPct} label={`${tradeCode(t.seq)} journal`} />
+                  </div>
+                </Link>
               ))}
             </div>
           )}
+          <LinkFooter href="/journal">Open journal</LinkFooter>
         </Card>
 
-        <Card title={<span className="text-lg">Quick Stats</span>}>
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-4">
-            {[
-              ["Avg Win", ds.avgWin],
-              ["Avg Loss", ds.avgLoss],
-              ["Best Trade", ds.best],
-              ["Worst Trade", ds.worst],
-            ].map(([l, v]) => (
-              <div key={l as string}>
-                <div className="text-[13px] text-muted">{l}</div>
-                <div className={clsx("mt-1 text-xl font-bold tabular-nums", (v as number) > 0 ? "text-profit" : (v as number) < 0 ? "text-loss" : "text-ink")}>{fmtMoney(v as number | undefined, currency)}</div>
-              </div>
-            ))}
-            <div><div className="text-[13px] text-muted">Profit Factor</div><div className="mt-1 text-xl font-bold">{k.profitFactor === undefined ? "—" : k.profitFactor === Infinity ? "∞" : k.profitFactor.toFixed(2)}</div></div>
-            <div><div className="text-[13px] text-muted">Avg Planned R:R</div><div className="mt-1 text-xl font-bold">{k.avgRR !== undefined ? `1:${k.avgRR.toFixed(1)}` : "—"}</div></div>
-            <div><div className="text-[13px] text-muted">Avg Rating</div><div className="mt-1 text-xl font-bold">{k.avgRating !== undefined ? `${k.avgRating.toFixed(1)}/10` : "—"}</div></div>
-            <div><div className="text-[13px] text-muted">Missed Setups</div><div className="mt-1 text-xl font-bold">{k.missed}</div></div>
-          </div>
+        <Card title={<span className="text-lg">Recent trades</span>} action={open.length ? <Tag>{open.length} open</Tag> : <span className="rounded-lg border border-line bg-panel-2 px-3 py-1 text-[13px] text-muted">{trades.length} trades</span>}>
+          <div className="flex flex-col gap-3">{recent.map((t) => <ActivityRow key={t.id} t={t} currency={currency} />)}</div>
+          <LinkFooter href="/trades">View all trades</LinkFooter>
         </Card>
       </div>
 
@@ -180,7 +295,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-3 xl:gap-8">
+      <div className="grid gap-6 xl:grid-cols-3 xl:gap-8 [&>*]:min-w-0">
         <Card title="Followed vs. Broken" icon={<ShieldCheck />} sub="P&L by rule compliance" className="xl:col-span-2">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {fvbRows.map((r) => (
@@ -207,7 +322,16 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2 xl:gap-8">
+      <div className="grid gap-6 xl:grid-cols-2 xl:gap-8 [&>*]:min-w-0">
+        <Card title="Mistakes that cost you" icon={<TriangleAlert />} sub="From your journal · P&L of trades tagged with each mistake">
+          <TagTable rows={mistakes} empty="No mistakes tagged in this period. Tag them in the Journal." />
+        </Card>
+        <Card title="Emotions vs. results" icon={<HeartPulse />} sub="Emotions before / during the trade">
+          <TagTable rows={emotions} empty="No emotions logged in this period. Add them in the Journal." showWin />
+        </Card>
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-2 xl:gap-8 [&>*]:min-w-0">
         <Card title="Cost of Each Rule" sub="P&L of trades where the rule was broken">
           {rulesCost.length === 0 ? <p className="text-sm text-muted">No rule breaches in this period.</p> : (
             <ol className="flex flex-col">
@@ -230,7 +354,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2 xl:gap-8">
+      <div className="grid gap-6 xl:grid-cols-2 xl:gap-8 [&>*]:min-w-0">
         <Card title="By Session"><StatsTable rows={A.groupBy(scoped, (t) => (t.entryType === "missed" ? undefined : t.session))} /></Card>
         <Card title="By Setup Grade"><StatsTable rows={A.groupBy(scoped, (t) => (t.entryType === "missed" ? undefined : t.setupGrade)).sort((a, b) => a.key.localeCompare(b.key))} /></Card>
         <Card title={breakdown === "model" ? "By Entry Model" : "By Component Combination"} action={<Segmented className="!w-auto" tone="neutral" label="Breakdown" value={breakdown} onChange={setBreakdown} options={[{ value: "model", label: "Model" }, { value: "combo", label: "Combo" }]} />}>

@@ -184,7 +184,7 @@ export function ScreenshotManager({ shots, onChange, afterRequired }: { shots: D
       </div>
       <div>
         <h4 className="mb-1.5 text-xs font-semibold text-muted">
-          Extras ({extras.length}/{MAX_EXTRAS}): HTF, MTA, SMT pair, Entry TF, Management, Other
+          Extras ({extras.length}/{MAX_EXTRAS}): HTF, MTA, LTF confirmation, Entry TF, Management, Other
         </h4>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {extras.map((s) => (

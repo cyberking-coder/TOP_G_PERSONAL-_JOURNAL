@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { useApp } from "@/lib/store";
 import type { AutoCheckKey, CheckMethod, ComponentType, RuleCategory, Severity, StrategyVersion } from "@/lib/types";
 import { toExampleDataUrl } from "@/lib/images";
-import { applyPlaybook, playbookDiff } from "@/lib/playbook";
+import { needsTopgUpgrade, topgUpgradeSummary, upgradeToTopg } from "@/lib/playbook";
 import Link from "next/link";
 import { todayIst } from "@/lib/time";
 import { Button, Field, SectionLabel, Tag } from "@/components/ui";
@@ -170,13 +170,12 @@ function BlueprintInner() {
     }
   };
 
-  const pb = playbookDiff(draft);
-  const pbCount = pb.components.length + pb.models.length + pb.rules.length;
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  const pbSummary = `${plural(pb.components.length, "component")}, ${plural(pb.models.length, "entry model")} and ${plural(pb.rules.length, "rule")}`;
+  const pbCount = needsTopgUpgrade(draft) ? 1 : 0;
+  const up = topgUpgradeSummary(draft);
+  const pbSummary = `adds ${up.added} playbook item${up.added === 1 ? "" : "s"} and removes ${up.removed} that aren't TOPG (SMT divergence, Fib levels)`;
   const loadPlaybook = () => {
-    set(applyPlaybook(draft));
-    setSaved(`Added from the playbook: ${pbSummary}. Review them below, then save as v${nextVersion}.`);
+    set(upgradeToTopg(draft));
+    setSaved(`Rebuilt around the TOPG playbook: ${pbSummary}. Your daily, session and risk rules are unchanged. Review, then save as v${nextVersion}.`);
   };
 
   const required = draft.components.filter((c) => c.type === "required").length;
@@ -192,7 +191,7 @@ function BlueprintInner() {
             {dirty && <Tag tone="warn">Unsaved changes</Tag>}
           </div>
         </div>
-        {pbCount > 0 && <Button variant="soft" onClick={loadPlaybook}><Download />Load playbook</Button>}
+        {pbCount > 0 && <Button variant="soft" onClick={loadPlaybook}><Download />Rebuild as TOPG</Button>}
         {dirty && <Button onClick={discard}><Undo2 />Discard</Button>}
         <Button variant="primary" disabled={!dirty || saving} onClick={save}><Save />{saving ? "Saving…" : `Save as v${nextVersion}`}</Button>
       </div>
@@ -220,8 +219,8 @@ function BlueprintInner() {
       {pbCount > 0 && !dirty && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm">
           <BookOpen className="h-5 w-5 shrink-0 text-accent" />
-          <p className="mr-auto">The course <Link href="/playbook" className="font-semibold text-accent">playbook</Link> adds {pbSummary} (CHOCH levels, TJL 2, supply &amp; demand, ISS, LTF confirmation). Nothing you changed is overwritten.</p>
-          <Button size="sm" variant="primary" onClick={loadPlaybook}><Download />Load playbook</Button>
+          <p className="mr-auto">Rebuild this blueprint around the TOPG <Link href="/playbook" className="font-semibold text-accent">playbook</Link>: it {pbSummary}. Your daily, session and risk rules stay as they are.</p>
+          <Button size="sm" variant="primary" onClick={loadPlaybook}><Download />Rebuild as TOPG</Button>
         </div>
       )}
       {welcome && <div className="rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm">Your account is ready. This is the preloaded TOPG v1.0 draft: review the components, session windows and rules, then <a href="/" className="font-semibold text-accent">go to the dashboard</a>.</div>}

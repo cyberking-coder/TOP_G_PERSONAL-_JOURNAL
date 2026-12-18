@@ -110,20 +110,29 @@ It prints a local API URL and keys; put them in `.env.local`, then run
 - In local mode, the journal belongs to whoever uses the browser. Back it up
   from Data & settings.
 
-## Decisions the PRD left open
+## TOPG defaults
 
-These are placeholders, all editable in the blueprint (see the PRD's Open questions):
+The default blueprint follows the TopG-Forex playbook only (no SMT or Fib items). All of it is editable in the blueprint:
 
 - **Session windows (IST):** Asia 05:30–09:30 (allowed), London 12:30–16:30
-  (blocked), New York 18:30–22:30 (allowed). Rule 2 ("SMT timings") checks the
-  allowed windows; rule 3 checks the derived session isn't blocked.
-- **Component types:** MTA trend, SMT divergence, 0.5 Fib entry and 1.5 Fib SL are
-  Required; TJL, QML and Double Top/Bottom are Bonus; 2-candle retracement is
-  Optional. An entry model's own components also count as Required for that trade.
-- **Entry models:** SMT + QML, SMT + Double Top/Bottom, SMT + TJL, 2-candle retracement.
+  (blocked), New York 18:30–22:30 (allowed). Rule 2 checks the allowed windows;
+  rule 3 checks the derived session isn't blocked.
+- **Components:** MTA Daily → 4H → 1H, Structure confirmed (2CR) and LTF
+  confirmation are Required. CHOCH, A++ level (QML), TJL 2, DB / DT, supply &
+  demand and ISS levels are Bonus. RBS / SBR, engulfing and double CHOCH are Optional.
+  An entry model's own components also count as Required for that trade.
+- **Entry models:** CHOCH → A++ (QML), CHOCH → RBS / SBR, CHOCH → DB / DT, TJL 2 (A+),
+  supply & demand, ISS, double CHOCH, engulfing retracement.
+- **Your own rules come first:** max 2 trades a day and none after the first win;
+  London stays blocked.
+- **Older accounts** that still have SMT / Fib items: Blueprint → "Rebuild as TOPG",
+  then save. Your own rules, sessions and numbers are kept.
+- **Add trade vs. Journal:** Add trade only records the trade (prices, size, exit).
+  Rules followed / broken, setup checklist, emotions, rating, screenshots, review and
+  mistakes are filled in on the Journal page, which queues every trade still to journal.
 - **Badges:** Clean = 100%; Rules broken = any Critical breach; Minor slips = any
   other breach (the PRD doesn't place Major-only breaches, so they count as Minor slips).
-- **Rule 8 (lot size):** a lot at or below 0.06 per position counts as followed
+- **Rule 12 (lot size):** a lot at or below 0.06 per position counts as followed
   ("split the risk when unsure").
 - **P&L:** calculated from prices × lots × positions × contract size (100 oz per
   lot, set in the blueprint), including partials, commission and swap. A P&L typed from

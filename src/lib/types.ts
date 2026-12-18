@@ -196,7 +196,7 @@ export interface Trade {
 }
 
 export type ScreenshotSlot = "before" | "after" | "extra";
-export type ExtraLabel = "HTF" | "MTA" | "SMT pair" | "Entry TF" | "Management" | "Other";
+export type ExtraLabel = "HTF" | "MTA" | "LTF confirmation" | "Entry TF" | "Management" | "Other";
 
 export interface Screenshot {
   id: string;
