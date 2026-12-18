@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seedBlueprint } from "./seed";
+import { applyPlaybook, mtfCondition, playbookDiff, PLAYBOOK_COMPONENTS, PLAYBOOK_DESCRIPTIONS, PLAYBOOK_MODELS } from "./playbook";
 import { blankTrade } from "./factory";
 import { deriveSession, istToUtcIso, utcIsoToIst, exitIsoFrom, OFF_SESSION } from "./time";
 import { gradeSetup } from "./grading";
@@ -10,7 +11,7 @@ import { followedVsBroken, kpis, costPerRule, streaks, topgEdge } from "./analyt
 import type { Trade } from "./types";
 
 const v = seedBlueprint("2026-12-01");
-const REQUIRED = ["c-mta", "c-smt", "c-fib05", "c-fib15"];
+const REQUIRED = ["c-mta", "c-smt", "c-fib05", "c-fib15", "pb-ltfconf"];
 const noShots = { before: false, after: false };
 
 function trade(over: Partial<Trade> & { time?: string } = {}, seq = 1): Trade {
@@ -62,7 +63,7 @@ describe("setup grading", () => {
   });
   it("unticking a required component lowers the grade", () => {
     expect(gradeSetup(v, REQUIRED.slice(1)).grade).toBe("B");
-    expect(gradeSetup(v, REQUIRED.slice(2)).grade).toBe("C");
+    expect(gradeSetup(v, REQUIRED.slice(2)).grade).toBe("C"); // two required missing
   });
   it("components required by the entry model count as required", () => {
     const g = gradeSetup(v, REQUIRED, "m-smt-qml");
@@ -146,7 +147,7 @@ describe("compliance engine", () => {
   });
 
   it("missing required component flags rule 6 and lowers the grade", () => {
-    const d = deriveTrade(trade({ componentIds: ["c-mta", "c-fib05", "c-fib15", "c-qml"] }), v, [], noShots);
+    const d = deriveTrade(trade({ componentIds: ["c-mta", "c-fib05", "c-fib15", "c-qml", "pb-ltfconf"] }), v, [], noShots);
     expect(d.trade.setupGrade).toBe("B");
     expect(d.warnings).toContain("Rule 6: SMT divergence not present");
   });
@@ -218,5 +219,39 @@ describe("analytics", () => {
     const e = topgEdge(trades, new Map([[v.id, v]]), 2);
     expect(e?.text).toContain("SMT + QML");
     expect(e?.text).toContain("New York");
+  });
+});
+
+describe("playbook import", () => {
+  // A blueprint saved before the playbook existed: no pb- items, old descriptions.
+  const old = {
+    ...v,
+    tpRule: "TP1 at the 1:2 extension; TP2 at the opposing liquidity (placeholder).",
+    components: v.components.filter((c) => !c.id.startsWith("pb-")).map((c) => (PLAYBOOK_DESCRIPTIONS[c.id] ? { ...c, description: PLAYBOOK_DESCRIPTIONS[c.id].old } : c)),
+    entryModels: v.entryModels.filter((m) => !m.id.startsWith("pb-")),
+    rules: v.rules.filter((r) => !r.id.startsWith("pb-")),
+  };
+  it("adds the playbook components, models and rules", () => {
+    const next = applyPlaybook(old);
+    expect(next.components.length).toBe(old.components.length + PLAYBOOK_COMPONENTS.length);
+    expect(next.entryModels.length).toBe(old.entryModels.length + PLAYBOOK_MODELS.length);
+    expect(next.rules.map((r) => r.number)).toEqual(next.rules.map((_, i) => i + 1));
+    expect(next.tpRule).toMatch(/last confirmed high/);
+    expect(next.components.find((c) => c.id === "c-qml")?.description).toMatch(/A\+\+/);
+    expect(playbookDiff(next)).toEqual({ components: [], models: [], rules: [] });
+    expect(applyPlaybook(next)).toEqual(next);
+  });
+  it("keeps the trader's own edits and skips models whose components were deleted", () => {
+    const edited = { ...old, tpRule: "My TP", components: old.components.filter((c) => c.id !== "c-dtdb").map((c) => (c.id === "c-qml" ? { ...c, description: "mine" } : c)) };
+    const next = applyPlaybook(edited);
+    expect(next.tpRule).toBe("My TP");
+    expect(next.components.find((c) => c.id === "c-qml")?.description).toBe("mine");
+    expect(next.entryModels.some((m) => m.id === "pb-m-dtdb")).toBe(false);
+  });
+  it("MTF conditions", () => {
+    expect(mtfCondition("bull", "bull", "bull").condition).toBe(1);
+    expect(mtfCondition("bull", "bull", "bear")).toMatchObject({ condition: 2, confirm: "5m CHOCH", direction: "bull" });
+    expect(mtfCondition("bear", "bull", "bull")).toMatchObject({ condition: 3, confirm: "1H CHOCH", direction: "bear" });
+    expect(mtfCondition("bull", "bear", "bull").condition).toBeUndefined();
   });
 });

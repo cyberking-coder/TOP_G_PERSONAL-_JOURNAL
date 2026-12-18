@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import type { StrategyVersion } from "@/lib/types";
+import { ConfirmationTable } from "./playbook-tools";
 
 /** The textbook TOPG setup next to the form: strategy description, entry model and example images. */
 export function ReferencePanel({ version, entryModelId }: { version: StrategyVersion; entryModelId?: string }) {
@@ -37,6 +39,12 @@ export function ReferencePanel({ version, entryModelId }: { version: StrategyVer
       ) : (
         <p className="text-xs text-muted">Pick an entry model to see its description.</p>
       )}
+      <div>
+        <h3 className="mb-1 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-muted">
+          Entry confirmation <Link href="/playbook" target="_blank" className="normal-case tracking-normal text-accent">Open playbook</Link>
+        </h3>
+        <ConfirmationTable className="text-xs" />
+      </div>
       <div>
         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Components</h3>
         <ul className="space-y-2">

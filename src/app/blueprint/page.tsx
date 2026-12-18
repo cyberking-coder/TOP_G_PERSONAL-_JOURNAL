@@ -2,11 +2,13 @@
 
 import clsx from "clsx";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, BookOpen, Clock, GitBranch, Image as ImageIcon, Layers, ListChecks, Plus, Puzzle, Save, Shield, Target, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, Download, Clock, GitBranch, Image as ImageIcon, Layers, ListChecks, Plus, Puzzle, Save, Shield, Target, Trash2, Undo2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useApp } from "@/lib/store";
 import type { AutoCheckKey, CheckMethod, ComponentType, RuleCategory, Severity, StrategyVersion } from "@/lib/types";
 import { toExampleDataUrl } from "@/lib/images";
+import { applyPlaybook, playbookDiff } from "@/lib/playbook";
+import Link from "next/link";
 import { todayIst } from "@/lib/time";
 import { Button, Field, SectionLabel, Tag } from "@/components/ui";
 
@@ -168,6 +170,15 @@ function BlueprintInner() {
     }
   };
 
+  const pb = playbookDiff(draft);
+  const pbCount = pb.components.length + pb.models.length + pb.rules.length;
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const pbSummary = `${plural(pb.components.length, "component")}, ${plural(pb.models.length, "entry model")} and ${plural(pb.rules.length, "rule")}`;
+  const loadPlaybook = () => {
+    set(applyPlaybook(draft));
+    setSaved(`Added from the playbook: ${pbSummary}. Review them below, then save as v${nextVersion}.`);
+  };
+
   const required = draft.components.filter((c) => c.type === "required").length;
   const critical = draft.rules.filter((r) => r.severity === "Critical").length;
 
@@ -181,6 +192,7 @@ function BlueprintInner() {
             {dirty && <Tag tone="warn">Unsaved changes</Tag>}
           </div>
         </div>
+        {pbCount > 0 && <Button variant="soft" onClick={loadPlaybook}><Download />Load playbook</Button>}
         {dirty && <Button onClick={discard}><Undo2 />Discard</Button>}
         <Button variant="primary" disabled={!dirty || saving} onClick={save}><Save />{saving ? "Saving…" : `Save as v${nextVersion}`}</Button>
       </div>
@@ -205,6 +217,13 @@ function BlueprintInner() {
         ))}
       </nav>
 
+      {pbCount > 0 && !dirty && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm">
+          <BookOpen className="h-5 w-5 shrink-0 text-accent" />
+          <p className="mr-auto">The course <Link href="/playbook" className="font-semibold text-accent">playbook</Link> adds {pbSummary} (CHOCH levels, TJL 2, supply &amp; demand, ISS, LTF confirmation). Nothing you changed is overwritten.</p>
+          <Button size="sm" variant="primary" onClick={loadPlaybook}><Download />Load playbook</Button>
+        </div>
+      )}
       {welcome && <div className="rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm">Your account is ready. This is the preloaded TOPG v1.0 draft: review the components, session windows and rules, then <a href="/" className="font-semibold text-accent">go to the dashboard</a>.</div>}
       {restored && dirty && <div role="status" className="rounded-2xl border border-warn/30 bg-warn/10 p-4 text-sm text-warn">We restored edits you hadn&apos;t saved yet. Save them as v{nextVersion}, or discard them.</div>}
       {saved && <div role="status" className="rounded-2xl border border-accent/30 bg-accent/10 p-4 text-sm text-accent">{saved}</div>}

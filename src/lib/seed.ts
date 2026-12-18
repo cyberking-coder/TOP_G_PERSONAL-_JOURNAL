@@ -1,4 +1,5 @@
 import type { StrategyVersion } from "./types";
+import { applyPlaybook } from "./playbook";
 
 // Draft seed for TOPG v1.0, taken from the PRD's "Draft seed" section.
 // Session times, component types and entry models are PLACEHOLDERS until the
@@ -8,14 +9,17 @@ import type { StrategyVersion } from "./types";
 export const SEED_VERSION_ID = "v-1-0";
 
 export function seedBlueprint(today: string): StrategyVersion {
-  return {
+  // The course playbook (lib/playbook.ts) fills in levels, confirmations and rules.
+  return applyPlaybook({
     id: SEED_VERSION_ID,
     strategyName: "TOPG",
     version: "1.0",
     description:
       "TOPG is an XAUUSD intraday strategy. Identify the HTF trend with multi-timeframe analysis, wait for SMT divergence during SMT timings, " +
       "confirm a TJL / QML / Double Top-Bottom structure, then enter two positions at the 0.5 Fib with the SL at the 1.5 Fib level.\n\n" +
-      "Draft v1.0: component types, session windows and entry models are placeholders until the strategy is formally specified.",
+      "Course playbook: mark structure with 2-candle retracements, wait for a CHOCH and trade its RBS/SBR, A++ (QML) or DB/DT level, " +
+      "or TJL 2, always with lower-timeframe confirmation. See the Playbook page for the full notes.\n\n" +
+      "Draft v1.0: session windows are placeholders until the strategy is formally specified.",
     instruments: ["XAUUSD"],
     biasTf: "H1",
     entryTf: "M1",
@@ -64,9 +68,9 @@ export function seedBlueprint(today: string): StrategyVersion {
       { id: "r10", number: 10, text: "Journal every trade", category: "Process", severity: "Minor", checkMethod: "Auto", autoCheckKey: "journal_complete" },
     ],
     grading: { bonusForAPlus: 2, maxMissingForB: 1 },
-  };
+  });
 }
 
-export const EMOTION_TAGS = ["Calm", "Confident", "FOMO", "Fear", "Hesitant", "Greedy", "Revenge", "Bored"];
-export const MISTAKE_TAGS = ["Early entry", "Late entry", "Moved SL", "Overtrading", "Ignored HTF", "Off-session", "Wrong lot"];
+export const EMOTION_TAGS = ["Calm", "Confident", "FOMO", "Fear", "Hesitant", "Greedy", "Revenge", "Bored", "Over-confident", "Self-doubt", "Impatient"];
+export const MISTAKE_TAGS = ["Early entry", "Late entry", "Moved SL", "Overtrading", "Ignored HTF", "Off-session", "Wrong lot", "No confirmation", "Traded retracement", "Bias below 1H", "Chased price", "Greedy TP", "Over-analysis"];
 export const EXTRA_LABELS = ["HTF", "MTA", "SMT pair", "Entry TF", "Management", "Other"] as const;

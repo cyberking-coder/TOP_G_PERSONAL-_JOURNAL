@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import {
-  BarChart3, Briefcase, CalendarCheck, ChevronDown, ChevronRight, Clock, Flame, Layers, LayoutGrid, LogOut, Moon, Plus, Search, Settings as SettingsIcon, ShieldCheck, Sun,
+  BarChart3, BookOpen, Briefcase, CalendarCheck, ChevronDown, ChevronRight, Clock, Flame, Layers, LayoutGrid, LogOut, Moon, Plus, Search, Settings as SettingsIcon, ShieldCheck, Sun,
 } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { streaks } from "@/lib/analytics";
@@ -17,6 +17,7 @@ const NAV = [
   { href: "/analytics", label: "Analysis", icon: BarChart3 },
   { href: "/plan", label: "Daily Plan", icon: CalendarCheck },
   { href: "/blueprint", label: "Blueprint", icon: Layers },
+  { href: "/playbook", label: "Playbook", icon: BookOpen },
 ];
 const MOBILE_NAV = [NAV[0], NAV[1], { href: "/trades/new", label: "Add", icon: Plus }, NAV[2], NAV[4]];
 
@@ -27,6 +28,7 @@ const TITLES: [string, string][] = [
   ["/trades/edit", "Trade Journal"],
   ["/plan", "Daily Plan"],
   ["/blueprint", "Blueprint"],
+  ["/playbook", "Playbook"],
   ["/settings", "Settings"],
 ];
 const titleFor = (path: string) => TITLES.find(([p]) => path.startsWith(p))?.[1] ?? "Dashboard";
@@ -126,7 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }
   if (onSetup || onPrint) return <>{children}</>;
 
-  const showGate = !ackedToday && !gateDismissed && path !== "/blueprint";
+  const showGate = !ackedToday && !gateDismissed && path !== "/blueprint" && path !== "/playbook";
   const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const initial = (account?.name || user || "T").trim().charAt(0).toUpperCase();
   const dark = settings?.theme !== "light";

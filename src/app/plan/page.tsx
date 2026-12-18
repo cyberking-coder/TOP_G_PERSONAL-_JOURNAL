@@ -3,12 +3,14 @@
 import clsx from "clsx";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { ConfirmationTable, MtfFinder } from "@/components/playbook-tools";
 import { useApp } from "@/lib/store";
 import { blankTrade, PLAN_KEY } from "@/lib/factory";
 import { deriveTrade } from "@/lib/derive";
 import { gradeSetup, requiredComponentIds } from "@/lib/grading";
 import { deriveSession, istToUtcIso, nowIstTime, todayIst } from "@/lib/time";
-import { ArrowRight, Award, CalendarCheck, CircleCheck, CircleDashed, CircleX, Clock, Crosshair, Puzzle, ShieldCheck, Zap } from "lucide-react";
+import { ArrowRight, Award, CalendarCheck, CircleCheck, CircleDashed, CircleX, Clock, Compass, Crosshair, Puzzle, ShieldCheck, Zap } from "lucide-react";
 import { Button, DirectionToggle, Field, SectionLabel, Segmented, Stat, Tag } from "@/components/ui";
 import type { Direction, HtfBias, Trade } from "@/lib/types";
 
@@ -84,6 +86,17 @@ export default function PlanPage() {
 
       <div className="grid gap-6 xl:grid-cols-[1fr_400px]">
         <div className="flex min-w-0 flex-col gap-6">
+          <section className="surface p-5 sm:p-6">
+            <SectionLabel icon={<Compass />} action={<Link href="/playbook#mtf" className="text-xs font-medium text-accent">Playbook</Link>}>Multi-timeframe check</SectionLabel>
+            <div className="mt-4 grid gap-6 md:grid-cols-2">
+              <MtfFinder />
+              <div>
+                <span className="label mb-2 block">Entry confirmation</span>
+                <ConfirmationTable />
+              </div>
+            </div>
+          </section>
+
           <section className="surface p-5 sm:p-6">
             <SectionLabel icon={<Crosshair />}>Setup</SectionLabel>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
